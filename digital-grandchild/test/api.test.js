@@ -89,7 +89,7 @@ test('normal speech goes through the LLM with real context and Thai number conve
   assert.equal(sent.environment.heat_level, 'เตือนภัย');
   assert.equal(sent.advice_flags.hot_for_going_out, true);
   assert.equal(sent.nearby_services[0].name, 'ศูนย์ทดสอบ ก');
-  assert.match(llm.calls[0].system, /หลานดิจิทัล/);
+  assert.match(llm.calls[0].system, /น้องรัสเซล/);
 });
 
 test('invalid JSON is retried once', async () => {
@@ -118,7 +118,7 @@ test('LLM timeout gives fallback without a retry', async () => {
 test('empty transcript asks again without calling the LLM or recording', async () => {
   const r = await post('/api/elder/speak', { transcript: '  ' });
   assert.equal(r.body.reask, true);
-  assert.equal(r.body.elder_speech, 'ยายพูดอีกครั้งได้ไหมคะ');
+  assert.equal(r.body.elder_speech, 'ยายพูดอีกครั้งได้ไหมครับ');
   assert.equal(llm.calls.length, 0);
   assert.equal((await get('/api/state')).body.timeline.length, 0);
 });
