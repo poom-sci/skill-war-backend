@@ -31,12 +31,32 @@
   "data": {
     "services_file": "data/bma_services.json"
   },
+  "features": {
+    "_comment": "family_channel: grandchild dashboard + /api/family/send. Off for now; code is kept so it can be turned back on.",
+    "family_channel": false
+  },
+  "persona": {
+    "_comment": "context.enabled: true = add the grandchild role (context.file) to every system prompt so replies sound like a gentle grandchild. false = no role context, a neutral companion.",
+    "context": {
+      "enabled": true,
+      "file": "prompts/persona/grandchild.md"
+    },
+    "name": "น้องรัสเซล",
+    "self": "รัสเซล",
+    "genders": {
+      "male": { "label": "ผู้ชาย", "end": "ครับ", "q_end": "ครับ", "na_end": "นะครับ" },
+      "female": { "label": "ผู้หญิง", "end": "ค่ะ", "q_end": "คะ", "na_end": "นะคะ" }
+    },
+    "family_call": "หลาน"
+  },
+  "elder_call_names": ["ยาย", "ตา"],
   "default_elder_id": "somsri",
   "elders": [
     {
       "id": "somsri",
       "name": "สมศรี",
       "call_name": "ยาย",
+      "persona_gender": "male",
       "age": 74,
       "district": "บางเขน",
       "lat": 13.8733,
@@ -55,8 +75,14 @@
       "urgent": { "emoji": "🔴", "label": "ด่วน" }
     }
   },
+  "prompt_rules": {
+    "family_on": "The family dashboard is ON: family_summary is shown to {family_call}. You may say {family_call} will be told, e.g. \"{self}จะบอก{family_call}ให้{na_end}\".",
+    "family_off": "There is NO family member connected right now. Never say you told, will tell, or will inform any grandchild, child, parent or family member. family_summary is only saved to a log."
+  },
   "messages": {
-    "reask": "{call_name}พูดอีกครั้งได้ไหมคะ",
+    "reask": "{call_name}พูดอีกครั้งได้ไหม{q_end}",
+    "feature_disabled": "ฟีเจอร์นี้ยังไม่เปิดใช้งานค่ะ",
+    "invalid_profile": "ข้อมูลโปรไฟล์ไม่ถูกต้องค่ะ",
     "family_empty": "กรุณาพิมพ์ข้อความก่อนส่งนะคะ",
     "family_failed": "ตอนนี้ส่งข้อความถึง{call_name}ไม่สำเร็จ ลองใหม่อีกครั้งนะคะ",
     "bad_request": "ข้อมูลที่ส่งมาไม่ถูกต้อง ลองใหม่อีกครั้งนะคะ",
@@ -66,7 +92,7 @@
   },
   "fallbacks": {
     "elder_fallback": {
-      "elder_speech": "ขอโทษนะคะ{call_name} ตอนนี้หนูตอบไม่ได้ เดี๋ยวหนูบอกหลานให้โทรหานะคะ",
+      "elder_speech": "ขอโทษ{na_end}{call_name} ตอนนี้{self}ตอบไม่ได้ ลองพูดใหม่อีกครั้ง{na_end} ถ้าไม่สบายมากให้โทรหนึ่งหกหกเก้า{na_end}",
       "family_summary": "ระบบ AI ตอบไม่ได้ในรอบนี้ {call_name}พูดว่า: \"{text}\" กรุณาโทรหา{call_name}เพื่อสอบถามค่ะ",
       "risk_level": "watch",
       "topics": ["system_fallback"],
