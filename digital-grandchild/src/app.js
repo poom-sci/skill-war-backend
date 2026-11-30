@@ -11,6 +11,8 @@ import { createEnvironmentService } from './services/environment.js';
 import { createRateLimiter } from './lib/rateLimit.js';
 import { createLlm } from './services/llm.js';
 import { mountGameRoutes } from './routes/games.js';
+import { mountTtsRoutes } from './routes/tts.js';
+import { createTtsEndpoint } from './services/ttsEndpoint.js';
 import { createGames, loadRiddles } from './services/games.js';
 import { createStt, inspectWav } from './services/stt.js';
 import { createNearbyService } from './services/nearby.js';
@@ -20,7 +22,7 @@ import { UserError, zonedNow } from './lib/util.js';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export function createApp({ config, log, llm, stt, fetchImpl = fetch, services, store } = {}) {
+export function createApp({ config, log, llm, stt, tts, fetchImpl = fetch, services, store } = {}) {
   const problems = checkConfig(config, stepNames);
   if (problems.length) throw new Error(`invalid config:\n- ${problems.join('\n- ')}`);
 
@@ -248,6 +250,9 @@ export function createApp({ config, log, llm, stt, fetchImpl = fetch, services, 
       kind: 'game', input: you, source: 'game', elder_speech: bot, family_summary: '', risk_level: 'normal', topics: ['game'], suggested_action: '', meta: {},
     }),
   });
+  // Cloned-voice replies through the HF Inference Endpoint (HF_TTS_ENDPOINT_URL + HF_TTS_TOKEN). Off when not configured.
+  mountTtsRoutes(app, { requireUser, store, tts: tts || createTtsEndpoint({ log: log.child('tts') }), log: log.child('tts') });
+
   app.use('/api', () => {
     throw new UserError(404, msg.not_found);
   });

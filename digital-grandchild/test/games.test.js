@@ -64,3 +64,17 @@ test('tts endpoint client is off without config and decodes audio when on', asyn
   const cold = createTtsEndpoint({ url: 'https://x', token: 't', fetchImpl: async () => ({ ok: false, status: 503 }) });
   assert.equal(await cold.synthesize({ text: 'ก', refAudioUrl: 'https://r', refText: 'ข' }), null);
 });
+
+test('tts endpoint client sends the reference clip as base64', async () => {
+  let sent;
+  const fetchImpl = async (_u, init) => {
+    sent = JSON.parse(init.body).inputs;
+    return { ok: true, status: 200, json: async () => ({ audio_base64: Buffer.from('RIFF').toString('base64'), sample_rate: 24000 }) };
+  };
+  const tts = createTtsEndpoint({ url: 'https://x', token: 't', fetchImpl });
+  const out = await tts.synthesize({ text: 'สวัสดีครับ', refAudio: Buffer.from('wavbytes'), refText: 'ข้อความต้นแบบ', voiceId: 'v1' });
+  assert.ok(out);
+  assert.equal(sent.ref_audio_base64, Buffer.from('wavbytes').toString('base64'));
+  assert.equal(sent.ref_audio_url, undefined);
+  assert.equal(sent.voice_id, 'v1');
+});
