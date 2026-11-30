@@ -1,0 +1,57 @@
+// Loads everything under config/ and checks that pipelines only reference things that exist.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const readJson = (rel) => JSON.parse(readFileSync(resolve(ROOT, rel), 'utf8'));
+const readDir = (rel) => Object.fromEntries(
+  readdirSync(resolve(ROOT, rel)).filter((f) => f.endsWith('.json')).map((f) => [basename(f, '.json'), readJson(`${rel}/${f}`)]),
+);
+
+export function loadConfig(env = process.env) {
+  const cfg = readJson('config/app.json');
+  cfg.pipelines = readJson('config/pipelines.json');
+  cfg.rules = readDir('config/rules');
+  cfg.schemas = readDir('config/schemas');
+  cfg.server.port = Number(env.PORT) || cfg.server.port;
+  cfg.log.level = env.LOG_LEVEL || cfg.log.level;
+  cfg.llm = {
+    ...cfg.llm,
+    provider: env.LLM_PROVIDER || null,
+    apiKey: env.LLM_API_KEY || null,
+    model: env.LLM_MODEL || null,
+    baseUrl: env.LLM_BASE_URL || null,
+  };
+  return cfg;
+}
+
+/** Returns a list of problems; empty list = config is usable. */
+export function checkConfig(cfg, stepNames) {
+  const errs = [];
+  for (const [name, steps] of Object.entries(cfg.pipelines)) {
+    if (!Array.isArray(steps) || !steps.length) errs.push(`pipeline ${name}: must be a non-empty array`);
+    for (const [i, s] of (steps || []).entries()) {
+      const at = `pipeline ${name}[${i}] (${s.step})`;
+      if (!stepNames.includes(s.step)) errs.push(`${at}: unknown step, known: ${stepNames.join(', ')}`);
+      if (s.prompt && !existsSync(resolve(ROOT, s.prompt))) errs.push(`${at}: prompt file not found: ${s.prompt}`);
+      if (s.schema && !cfg.schemas[s.schema]) errs.push(`${at}: unknown schema ${s.schema}`);
+      if (s.on_failure === 'fallback' && !cfg.fallbacks?.[s.fallback]) errs.push(`${at}: unknown fallback ${s.fallback}`);
+      if (s.max_chars && typeof cfg.limits[s.max_chars] !== 'number') errs.push(`${at}: unknown limit ${s.max_chars}`);
+    }
+  }
+  for (const p of ['elder_speech', 'family_message']) if (!cfg.pipelines[p]) errs.push(`missing pipeline ${p}`);
+  if (!cfg.elders?.some((e) => e.id === cfg.default_elder_id)) errs.push('default_elder_id does not match any elder');
+  for (const e of cfg.elders || []) {
+    if (typeof e.lat !== 'number' || typeof e.lon !== 'number') errs.push(`elder ${e.id}: lat/lon required`);
+    if (!e.call_name) errs.push(`elder ${e.id}: call_name required`);
+  }
+  for (const r of ['emergency', 'environment', 'tts']) if (!cfg.rules[r]) errs.push(`missing config/rules/${r}.json`);
+  try {
+    for (const p of cfg.rules.emergency?.patterns || []) new RegExp(p);
+  } catch (e) {
+    errs.push(`emergency pattern invalid: ${e.message}`);
+  }
+  if (!existsSync(resolve(ROOT, cfg.data.services_file))) errs.push(`services file not found: ${cfg.data.services_file}`);
+  return errs;
+}

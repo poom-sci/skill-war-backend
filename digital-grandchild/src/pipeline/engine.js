@@ -1,0 +1,24 @@
+// Runs a named pipeline from config/pipelines.json step by step.
+import { steps } from './steps.js';
+
+export async function runPipeline(name, { elderId, input }, deps) {
+  const { config, store, log } = deps;
+  const ctx = { pipeline: name, elderId, elder: store.get(elderId), input, meta: {}, trace: [], halted: false };
+  for (const spec of config.pipelines[name]) {
+    if (ctx.halted && !spec.always) continue;
+    const started = performance.now();
+    try {
+      await steps[spec.step](ctx, spec, deps);
+    } finally {
+      const ms = Math.round(performance.now() - started);
+      ctx.trace.push({ step: spec.step, ms });
+      log.debug('pipeline step', { pipeline: name, step: spec.step, ms, halted: ctx.halted });
+    }
+  }
+  const fields = { pipeline: name, elder_id: elderId, source: ctx.source, risk_level: ctx.result?.risk_level, trace: ctx.trace };
+  if (deps.config.log.include_text) Object.assign(fields, { input: ctx.text, output: ctx.result?.elder_speech });
+  log.info('pipeline done', fields);
+  return ctx;
+}
+
+export const stepNames = Object.keys(steps);

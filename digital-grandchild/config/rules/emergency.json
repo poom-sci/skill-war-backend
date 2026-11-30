@@ -1,0 +1,26 @@
+{
+  "_comment": "Checked BEFORE any LLM call. patterns are regular expressions. exclude phrases are removed from the text before matching (e.g. 'ล้มละลาย' = bankrupt).",
+  "patterns": [
+    "เจ็บหน้าอก",
+    "แน่นหน้าอก",
+    "หายใจไม่(ค่อย)?ออก",
+    "หายใจลำบาก",
+    "ล้ม",
+    "ลุก(ขึ้น)?ไม่(ได้|ไหว)",
+    "ปากเบี้ยว",
+    "พูดไม่ชัด",
+    "(แขน|ขา|แขนขา)(ข้างเดียว)?อ่อนแรง",
+    "หมดสติ",
+    "เป็นลม",
+    "เลือดออก(มาก|ไม่หยุด)"
+  ],
+  "exclude": ["ล้มละลาย", "ล้มเลิก", "ล้มลุก", "ล้มเหลว"],
+  "result": {
+    "elder_speech": "{call_name}คะ ให้โทรหนึ่งหกหกเก้าเดี๋ยวนี้นะคะ อยู่นิ่งๆ ไม่ต้องลุกเดินนะคะ หนูแจ้งหลานให้แล้วค่ะ",
+    "family_summary": "ฉุกเฉิน: {call_name}พูดว่า \"{text}\" ระบบบอกให้{call_name}โทร 1669 แล้ว กรุณาโทรหา{call_name}ทันที",
+    "risk_level": "urgent",
+    "topics": ["emergency"],
+    "suggested_action": "โทรหา{call_name}ทันที ถ้าติดต่อไม่ได้ให้โทร 1669 แจ้งที่อยู่ของ{call_name}",
+    "medication_taken": null
+  }
+}

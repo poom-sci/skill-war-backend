@@ -1,0 +1,39 @@
+// Builds the CONTEXT object sent to the LLM. Everything here comes from real data or the store.
+import { zonedNow } from '../lib/util.js';
+
+export function createContextService({ config, store, environment, nearby }) {
+  const g = config.rules.environment.going_out;
+
+  const turnForLlm = (t) => (t.kind === 'family'
+    ? { at: t.at, from: 'grandchild', message: t.input, relayed_to_elder: t.elder_speech }
+    : { at: t.at, from: 'elder', said: t.input, companion_replied: t.elder_speech, risk_level: t.risk_level });
+
+  return {
+    async build(elderId) {
+      const e = store.get(elderId);
+      const now = zonedNow(config.timezone);
+      const env = await environment.get(e.profile.lat, e.profile.lon, now.hour);
+      return {
+        elder: { call_name: e.profile.call_name, name: e.profile.name, age: e.profile.age, district: e.profile.district },
+        now: { date: now.date, time: now.time, weekday: now.weekday, timezone: config.timezone },
+        environment: env && {
+          pm25_ug_m3: env.pm25,
+          pm25_level: env.pm25_level?.label ?? null,
+          feels_like_c: env.feels_like,
+          heat_level: env.heat_level?.label ?? null,
+          safer_window_today: env.safer_window_today,
+          observed_at: env.observed_at,
+          source: env.source,
+        },
+        environment_available: Boolean(env),
+        advice_flags: env ? {
+          hot_for_going_out: env.feels_like != null && env.feels_like >= g.feels_like_min,
+          pm25_unhealthy_for_going_out: env.pm25 != null && env.pm25 > g.pm25_above,
+        } : null,
+        nearby_services: nearby.nearest(e.profile.lat, e.profile.lon),
+        medications: store.medicationsWithStatus(elderId, now.date).map(({ name, time, note, taken_today }) => ({ name, time, note, taken_today })),
+        recent_turns: store.recentTurns(elderId, config.context.recent_turns).map(turnForLlm),
+      };
+    },
+  };
+}

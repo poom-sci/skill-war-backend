@@ -1,0 +1,77 @@
+{
+  "server": {
+    "port": 3000,
+    "body_limit": "16kb",
+    "cors_origins": ["*"],
+    "public_dir": "public"
+  },
+  "log": {
+    "level": "info",
+    "include_text": false
+  },
+  "timezone": "Asia/Bangkok",
+  "llm": {
+    "timeout_ms": 15000,
+    "max_tokens": 600,
+    "temperature": 0.3,
+    "json_mode": true
+  },
+  "context": {
+    "recent_turns": 5,
+    "nearby_services": 2
+  },
+  "limits": {
+    "transcript_min_chars": 2,
+    "transcript_max_chars": 500,
+    "family_message_max_chars": 500,
+    "medications_max": 20,
+    "turns_kept": 200,
+    "timeline_returned": 50
+  },
+  "data": {
+    "services_file": "data/bma_services.json"
+  },
+  "default_elder_id": "somsri",
+  "elders": [
+    {
+      "id": "somsri",
+      "name": "สมศรี",
+      "call_name": "ยาย",
+      "age": 74,
+      "district": "บางเขน",
+      "lat": 13.8733,
+      "lon": 100.5966,
+      "medications": [
+        { "id": "bp-morning", "name": "ยาความดัน", "time": "08:00", "note": "หลังอาหารเช้า" }
+      ]
+    }
+  ],
+  "ui": {
+    "disclaimer": "ไม่ใช่คำแนะนำทางการแพทย์ กรณีฉุกเฉินโทร 1669",
+    "polling_interval_ms": 2000,
+    "risk_badges": {
+      "normal": { "emoji": "🟢", "label": "ปกติ" },
+      "watch": { "emoji": "🟡", "label": "เฝ้าระวัง" },
+      "urgent": { "emoji": "🔴", "label": "ด่วน" }
+    }
+  },
+  "messages": {
+    "reask": "{call_name}พูดอีกครั้งได้ไหมคะ",
+    "family_empty": "กรุณาพิมพ์ข้อความก่อนส่งนะคะ",
+    "family_failed": "ตอนนี้ส่งข้อความถึง{call_name}ไม่สำเร็จ ลองใหม่อีกครั้งนะคะ",
+    "bad_request": "ข้อมูลที่ส่งมาไม่ถูกต้อง ลองใหม่อีกครั้งนะคะ",
+    "not_found": "ไม่พบข้อมูลที่ต้องการค่ะ",
+    "server_error": "ระบบขัดข้องชั่วคราว ลองใหม่อีกครั้งนะคะ",
+    "invalid_medications": "ตารางยาไม่ถูกต้อง ต้องมีชื่อยาและเวลาแบบ 08:00 ค่ะ"
+  },
+  "fallbacks": {
+    "elder_fallback": {
+      "elder_speech": "ขอโทษนะคะ{call_name} ตอนนี้หนูตอบไม่ได้ เดี๋ยวหนูบอกหลานให้โทรหานะคะ",
+      "family_summary": "ระบบ AI ตอบไม่ได้ในรอบนี้ {call_name}พูดว่า: \"{text}\" กรุณาโทรหา{call_name}เพื่อสอบถามค่ะ",
+      "risk_level": "watch",
+      "topics": ["system_fallback"],
+      "suggested_action": "โทรหา{call_name}เพื่อสอบถามโดยตรง",
+      "medication_taken": null
+    }
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "elder_speech": [
+    { "step": "preprocess", "max_chars": "transcript_max_chars", "on_empty": "reask" },
+    { "step": "emergency_check" },
+    { "step": "build_context" },
+    {
+      "step": "llm_json",
+      "prompt": "prompts/elder_system.md",
+      "input_label": "TRANSCRIPT",
+      "schema": "elder_response",
+      "retries": 1,
+      "on_failure": "fallback",
+      "fallback": "elder_fallback"
+    },
+    { "step": "thai_speech", "field": "elder_speech" },
+    { "step": "apply_medication" },
+    { "step": "record_turn", "kind": "elder", "always": true }
+  ],
+  "family_message": [
+    { "step": "preprocess", "max_chars": "family_message_max_chars", "on_empty": "reject" },
+    { "step": "build_context" },
+    {
+      "step": "llm_json",
+      "prompt": "prompts/family_rewrite_system.md",
+      "input_label": "FAMILY_MESSAGE",
+      "schema": "family_response",
+      "retries": 1,
+      "on_failure": "error"
+    },
+    { "step": "thai_speech", "field": "elder_speech" },
+    { "step": "apply_reminder" },
+    { "step": "record_turn", "kind": "family", "always": true }
+  ]
+}

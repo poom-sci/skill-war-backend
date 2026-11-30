@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "required": ["elder_speech", "intent", "sets_medication_reminder"],
+  "properties": {
+    "elder_speech": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "intent": { "type": "string", "enum": ["reminder", "question", "plan", "chat"] },
+    "sets_medication_reminder": {
+      "type": ["object", "null"],
+      "required": ["name", "time"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "time": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
+      }
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "required": ["elder_speech", "family_summary", "risk_level", "topics", "suggested_action", "medication_taken"],
+  "properties": {
+    "elder_speech": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "family_summary": { "type": "string", "minLength": 1, "maxLength": 600 },
+    "risk_level": { "type": "string", "enum": ["normal", "watch", "urgent"] },
+    "topics": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 40 } },
+    "suggested_action": { "type": "string", "maxLength": 300 },
+    "medication_taken": { "type": ["boolean", "null"] }
+  }
+}

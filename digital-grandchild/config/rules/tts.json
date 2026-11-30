@@ -1,0 +1,19 @@
+{
+  "_comment": "Applied to elder_speech before it is returned for text-to-speech. replace runs first, then digit-by-digit numbers, times, then other numbers.",
+  "replace": [
+    { "from": "PM2.5", "to": "พีเอ็มสองจุดห้า" },
+    { "from": "PM 2.5", "to": "พีเอ็มสองจุดห้า" },
+    { "from": "µg/m³", "to": "ไมโครกรัมต่อลูกบาศก์เมตร" },
+    { "from": "μg/m³", "to": "ไมโครกรัมต่อลูกบาศก์เมตร" },
+    { "from": "ug/m3", "to": "ไมโครกรัมต่อลูกบาศก์เมตร" },
+    { "from": "°C", "to": "องศา" },
+    { "from": "℃", "to": "องศา" },
+    { "from": "°", "to": "องศา" },
+    { "from": "กม.", "to": "กิโลเมตร" },
+    { "from": "km", "to": "กิโลเมตร" },
+    { "from": "ซม.", "to": "เซนติเมตร" },
+    { "from": "%", "to": "เปอร์เซ็นต์" }
+  ],
+  "digit_by_digit": ["1669", "1330", "1300", "1555", "191", "199"],
+  "phone_pattern": "0\\d{1,2}[- ]?\\d{3}[- ]?\\d{3,4}"
+}

@@ -1,0 +1,151 @@
+// End-to-end API tests with a fake LLM and fake Open-Meteo. The fakes exist only in tests.
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, test } from 'node:test';
+import { createApp } from '../src/app.js';
+import { loadConfig } from '../src/config.js';
+import { createLogger } from '../src/logger.js';
+
+const config = loadConfig({});
+const silent = createLogger({ level: 'error', out: { write() {} } });
+
+const replies = [];
+const llm = {
+  name: 'fake', ready: true, calls: [],
+  async complete(req) {
+    this.calls.push(req);
+    const r = replies.shift();
+    if (r instanceof Error) throw r;
+    return typeof r === 'string' ? r : JSON.stringify(r);
+  },
+};
+
+const fakeFetch = async (url) => {
+  const u = String(url);
+  const time = Array.from({ length: 24 }, (_, h) => `2026-11-30T${String(h).padStart(2, '0')}:00`);
+  const body = u.includes('air-quality')
+    ? { current: { time: '2026-11-30T10:00', pm2_5: 42.3 }, hourly: { time, pm2_5: time.map(() => 30) } }
+    : { current: { time: '2026-11-30T10:00', temperature_2m: 33, relative_humidity_2m: 60, apparent_temperature: 38.4 }, hourly: { time, apparent_temperature: time.map(() => 35) } };
+  return new Response(JSON.stringify(body), { status: 200 });
+};
+
+const services = [
+  { name: 'ศูนย์ทดสอบ ก', type: 'health_center', lat: 13.87, lon: 100.6, address: 'x', source: 'test fixture' },
+];
+
+let server;
+let base;
+let store;
+before(async () => {
+  const created = createApp({ config, log: silent, llm, fetchImpl: fakeFetch, services });
+  store = created.store;
+  server = created.app.listen(0);
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+beforeEach(() => {
+  replies.length = 0;
+  llm.calls.length = 0;
+  store.reset();
+});
+
+const post = (path, body) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  .then(async (r) => ({ status: r.status, body: await r.json() }));
+const get = (path) => fetch(base + path).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+const elderReply = (over = {}) => ({
+  elder_speech: 'ดีค่ะยาย วันนี้ร้อน 38 องศา ออกไปตอน 17:00 นะคะ',
+  family_summary: 'ยายจะไปตลาด วันนี้ร้อนระดับเตือนภัย',
+  risk_level: 'watch', topics: ['going_out'], suggested_action: 'โทรเตือนยายเรื่องดื่มน้ำ', medication_taken: null, ...over,
+});
+
+test('emergency skips the LLM and returns urgent', async () => {
+  const r = await post('/api/elder/speak', { transcript: 'เจ็บหน้าอก หายใจไม่ค่อยออก' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.risk_level, 'urgent');
+  assert.equal(r.body.source, 'emergency_rule');
+  assert.equal(llm.calls.length, 0);
+  const s = await get('/api/state');
+  assert.equal(s.body.timeline[0].risk_level, 'urgent');
+});
+
+test('normal speech goes through the LLM with real context and Thai number conversion', async () => {
+  replies.push(elderReply());
+  const r = await post('/api/elder/speak', { transcript: 'จะไปตลาดสายๆ' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.source, 'llm');
+  assert.match(r.body.elder_speech, /สามสิบแปด องศา/);
+  assert.match(r.body.elder_speech, /ห้าโมงเย็น/);
+  const sent = JSON.parse(llm.calls[0].user.split('\n')[1]);
+  assert.equal(sent.environment.pm25_ug_m3, 42.3);
+  assert.equal(sent.environment.heat_level, 'เตือนภัย');
+  assert.equal(sent.advice_flags.hot_for_going_out, true);
+  assert.equal(sent.nearby_services[0].name, 'ศูนย์ทดสอบ ก');
+  assert.match(llm.calls[0].system, /หลานดิจิทัล/);
+});
+
+test('invalid JSON is retried once', async () => {
+  replies.push('ขอโทษค่ะ ไม่ใช่ JSON', elderReply());
+  const r = await post('/api/elder/speak', { transcript: 'สวัสดีจ้ะ' });
+  assert.equal(r.body.source, 'llm');
+  assert.equal(llm.calls.length, 2);
+  assert.match(llm.calls[1].user, /Return ONLY valid JSON/);
+});
+
+test('two invalid replies give the safe fallback', async () => {
+  replies.push('{bad', elderReply({ risk_level: 'very high' }));
+  const r = await post('/api/elder/speak', { transcript: 'สวัสดีจ้ะ' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.source, 'fallback');
+  assert.equal(r.body.risk_level, 'watch');
+});
+
+test('LLM timeout gives fallback without a retry', async () => {
+  replies.push(Object.assign(new Error('timeout'), { name: 'TimeoutError' }));
+  const r = await post('/api/elder/speak', { transcript: 'สวัสดีจ้ะ' });
+  assert.equal(r.body.source, 'fallback');
+  assert.equal(llm.calls.length, 1);
+});
+
+test('empty transcript asks again without calling the LLM or recording', async () => {
+  const r = await post('/api/elder/speak', { transcript: '  ' });
+  assert.equal(r.body.reask, true);
+  assert.equal(r.body.elder_speech, 'ยายพูดอีกครั้งได้ไหมคะ');
+  assert.equal(llm.calls.length, 0);
+  assert.equal((await get('/api/state')).body.timeline.length, 0);
+});
+
+test('medication_taken marks today\'s dose', async () => {
+  replies.push(elderReply({ medication_taken: true, risk_level: 'normal' }));
+  await post('/api/elder/speak', { transcript: 'กินแล้วจ้ะ' });
+  const s = await get('/api/state');
+  assert.equal(s.body.today.medications[0].taken_today, true);
+  assert.equal(s.body.today.all_medication_taken, true);
+});
+
+test('family message is relayed through the elder outbox and can add a reminder', async () => {
+  replies.push({ elder_speech: 'ยายคะ หลานฝากเตือนกินยาตอน 20:00 นะคะ', intent: 'reminder', sets_medication_reminder: { name: 'ยาเบาหวาน', time: '20:00' } });
+  const r = await post('/api/family/send', { text: 'เตือนยายกินยาเบาหวานสองทุ่ม' });
+  assert.equal(r.status, 200);
+  assert.match(r.body.elder_speech, /สองทุ่ม/);
+  assert.equal(r.body.medication_added, 'ยาเบาหวาน');
+  const s = await get('/api/state?since=0');
+  assert.equal(s.body.elder_outbox.length, 1);
+  assert.equal((await get(`/api/state?since=${s.body.latest_seq}`)).body.elder_outbox.length, 0);
+});
+
+test('family LLM failure returns a friendly Thai error', async () => {
+  replies.push('x', 'y');
+  const r = await post('/api/family/send', { text: 'ถามยายว่ากินข้าวยัง' });
+  assert.equal(r.status, 503);
+  assert.match(r.body.error, /ไม่สำเร็จ/);
+});
+
+test('bad input never leaks raw errors', async () => {
+  const bad = await fetch(`${base}/api/elder/speak`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{oops' });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /ไม่ถูกต้อง/);
+  const meds = await fetch(`${base}/api/medications`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ medications: [{ name: 'ยา', time: '25:00' }] }) });
+  assert.equal(meds.status, 400);
+  assert.equal((await get('/api/nope')).status, 404);
+});
