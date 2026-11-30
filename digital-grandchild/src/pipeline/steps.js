@@ -79,6 +79,7 @@ export const steps = {
       const msg = attempt === 0 ? user
         : `${user}\n\nYour previous reply was invalid (${lastError}). Return ONLY valid JSON matching the required format.`;
       let raw;
+      ctx.meta.llm_calls = (ctx.meta.llm_calls || 0) + 1;
       try {
         raw = await llm.complete({ system, user: msg });
       } catch (e) {
@@ -139,6 +140,7 @@ export const steps = {
 
   record_turn(ctx, spec, { store }) {
     if (ctx.skipRecord || !ctx.result) return;
-    ctx.turn = store.addTurn(ctx.elderId, { kind: spec.kind, input: ctx.text, source: ctx.source, ...ctx.result, meta: ctx.meta });
+    // trace is the live array: this step's own timing is appended by the engine right after.
+    ctx.turn = store.addTurn(ctx.elderId, { kind: spec.kind, input: ctx.text, source: ctx.source, ...ctx.result, meta: ctx.meta, trace: ctx.trace });
   },
 };

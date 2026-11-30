@@ -119,7 +119,12 @@ text ─► preprocess ─► build_context ─► llm_json(family_rewrite_syste
 
 - สภาพอากาศ: [Open-Meteo Forecast API](https://open-meteo.com/en/docs) (`apparent_temperature`, `temperature_2m`, `relative_humidity_2m`)
 - คุณภาพอากาศ: [Open-Meteo Air Quality API](https://open-meteo.com/en/docs/air-quality-api) (`pm2_5`)
-- ศูนย์บริการ กทม.: `data/bma_services.json` ทุกแถวต้องมี `source` (เช่น ลิงก์ data.bangkok.go.th)
+- ศูนย์บริการสาธารณสุข กทม. 69 แห่ง: [ข้อมูลศูนย์บริการสาธารณสุข สำนักอนามัย](https://data.bangkok.go.th/dataset/phc_2025) (data.bangkok.go.th, สัญญาอนุญาต CC Non-Commercial) แปลงด้วย `python3 scripts/import_bma_health_centers.py <ไฟล์ csv>` ทุกแถวใน `data/bma_services.json` มี `source`
+- ยังไม่มีข้อมูลห้องเย็น (cooling center) เพราะไม่พบชุดข้อมูลบน data.bangkok.go.th
+
+## ดูขั้นตอนของแต่ละรอบ (trace)
+คำตอบของ `/api/elder/speak` และ `/api/family/send` มี `trace` ให้หน้าเว็บโชว์ว่ารอบนี้ผ่านขั้นไหน ใช้เวลาเท่าไหร่ เรียก LLM กี่ครั้ง กฎไหนทำงาน และใช้ข้อมูลอะไร เช่น
+`preprocess → emergency_check → build_context → detect_flags → llm_json → thai_speech → apply_medication → record_turn`, `llm_calls: 1`, `flags: ["medicine_dose_question"]`, `nearby_services: ["ศูนย์บริการสาธารณสุข 24 บางเขน (0.4 กม.)", ...]`
 
 ## ขยายระบบ
 

@@ -22,9 +22,29 @@ export async function runPipeline(name, { elderId, input }, deps) {
       log.debug('pipeline step', { pipeline: name, step: spec.step, ms, status, halted: ctx.halted });
     }
   }
+  ctx.publicTrace = publicTrace(ctx);
   const fields = { pipeline: name, elder_id: elderId, source: ctx.source, risk_level: ctx.result?.risk_level, trace: ctx.trace };
   if (deps.config.log.include_text) Object.assign(fields, { input: ctx.text, output: ctx.result?.elder_speech });
   log.info('pipeline done', fields);
   return ctx;
 }
 export const stepNames = Object.keys(steps);
+
+/** What the frontend shows on stage: which steps ran, how long, how many LLM calls, which rules fired. */
+export function publicTrace(ctx) {
+  return {
+    pipeline: ctx.pipeline,
+    steps: ctx.trace.filter((t) => t.status !== 'skipped'),
+    skipped: ctx.trace.filter((t) => t.status === 'skipped').map((t) => t.step),
+    total_ms: ctx.trace.reduce((a, t) => a + t.ms, 0),
+    llm_calls: ctx.meta.llm_calls || 0,
+    emergency_rule: ctx.meta.emergency_pattern || null,
+    flags: ctx.meta.flags || [],
+    context_used: ctx.context ? {
+      environment: ctx.context.environment_available,
+      nearby_services: ctx.context.nearby_services.map((s) => `${s.name} (${s.distance_km} กม.)`),
+      recent_turns: ctx.context.recent_turns.length,
+      medications: ctx.context.medications.length,
+    } : null,
+  };
+}

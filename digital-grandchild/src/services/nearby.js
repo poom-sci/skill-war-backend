@@ -26,7 +26,8 @@ export function createNearbyService({ config, log, services }) {
         .map((r) => ({ ...r, distance_km: Math.round(haversineKm(lat, lon, r.lat, r.lon) * 10) / 10 }))
         .sort((a, b) => a.distance_km - b.distance_km)
         .slice(0, n)
-        .map(({ name, type, address, distance_km, source }) => ({ name, type, address, distance_km, source }));
+        // source stays in the data file and README; it is left out here to keep the LLM prompt short
+        .map(({ name, type, address, distance_km }) => ({ name, type, address, distance_km }));
     },
     count: () => rows.length,
   };
