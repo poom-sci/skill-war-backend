@@ -36,12 +36,32 @@
   "data": {
     "services_file": "data/bma_services.json"
   },
+  "features": {
+    "_comment": "family_channel: grandchild dashboard + /api/family/send. Off for now; code is kept so it can be turned back on.",
+    "family_channel": false
+  },
+  "persona": {
+    "_comment": "context.enabled: true = add the grandchild role (context.file) to every system prompt so replies sound like a gentle grandchild. false = no role context, a neutral companion.",
+    "context": {
+      "enabled": true,
+      "file": "prompts/persona/grandchild.md"
+    },
+    "name": "น้องรัสเซล",
+    "self": "รัสเซล",
+    "genders": {
+      "male": { "label": "ผู้ชาย", "end": "ครับ", "q_end": "ครับ", "na_end": "นะครับ" },
+      "female": { "label": "ผู้หญิง", "end": "ค่ะ", "q_end": "คะ", "na_end": "นะคะ" }
+    },
+    "family_call": "หลาน"
+  },
+  "elder_call_names": ["ยาย", "ตา"],
   "default_elder_id": "somsri",
   "elders": [
     {
       "id": "somsri",
       "name": "สมศรี",
       "call_name": "ยาย",
+      "persona_gender": "male",
       "age": 74,
       "district": "บางเขน",
       "lat": 13.8733,
@@ -60,31 +80,37 @@
       "urgent": { "emoji": "🔴", "label": "ด่วน" }
     }
   },
+  "prompt_rules": {
+    "family_on": "The family dashboard is ON: family_summary is shown to {family_call}. You may say {family_call} will be told, e.g. \"{self}จะบอก{family_call}ให้{na_end}\".",
+    "family_off": "There is NO family member connected right now. Never say you told, will tell, or will inform any grandchild, child, parent or family member. family_summary is only saved to a log."
+  },
   "messages": {
-    "reask": "{call_name}พูดอีกครั้งได้ไหมครับ",
-    "family_empty": "กรุณาพิมพ์ข้อความก่อนส่งนะครับ",
-    "family_failed": "ตอนนี้ส่งข้อความถึง{call_name}ไม่สำเร็จ ลองใหม่อีกครั้งนะครับ",
-    "bad_request": "ข้อมูลที่ส่งมาไม่ถูกต้อง ลองใหม่อีกครั้งนะครับ",
-    "not_found": "ไม่พบข้อมูลที่ต้องการครับ",
-    "server_error": "ระบบขัดข้องชั่วคราว ลองใหม่อีกครั้งนะครับ",
-    "invalid_medications": "ตารางยาไม่ถูกต้อง ต้องมีชื่อยาและเวลาแบบ 08:00 ครับ",
-    "no_session": "ยังไม่ได้เข้าสู่ระบบ ลองโหลดหน้าใหม่อีกครั้งนะครับ",
-    "bad_code": "ไม่พบรหัสนี้ ตรวจสอบรหัสแล้วลองใหม่นะครับ",
-    "too_many_sessions": "มีการสร้างผู้ใช้ใหม่บ่อยเกินไป รอสักครู่แล้วลองใหม่นะครับ",
-    "stt_bad_audio": "ไฟล์เสียงไม่ถูกต้อง ลองพูดใหม่อีกครั้งนะครับ",
-    "stt_too_big": "เสียงยาวเกินไป ลองพูดให้สั้นลงนะครับ",
-    "stt_busy": "ส่งเสียงบ่อยเกินไป รอสักครู่แล้วลองใหม่นะครับ",
-    "stt_failed": "ฟังเสียงไม่สำเร็จ ลองใหม่หรือพิมพ์แทนได้นะครับ",
-    "voice_bad_audio": "ไฟล์เสียงไม่ถูกต้อง ลองอัดใหม่อีกครั้งนะครับ",
-    "voice_length": "เสียงต้องยาว 10–15 วินาที ลองอัดใหม่นะครับ",
-    "voice_consent": "ต้องติ๊กยืนยันว่าเป็นเสียงของตัวเองหรือได้รับอนุญาตจากเจ้าของเสียงก่อนครับ",
+    "reask": "{call_name}พูดอีกครั้งได้ไหม{q_end}",
+    "feature_disabled": "ฟีเจอร์นี้ยังไม่เปิดใช้งานค่ะ",
+    "invalid_profile": "ข้อมูลโปรไฟล์ไม่ถูกต้องค่ะ",
+    "family_empty": "กรุณาพิมพ์ข้อความก่อนส่งนะคะ",
+    "family_failed": "ตอนนี้ส่งข้อความถึง{call_name}ไม่สำเร็จ ลองใหม่อีกครั้งนะคะ",
+    "bad_request": "ข้อมูลที่ส่งมาไม่ถูกต้อง ลองใหม่อีกครั้งนะคะ",
+    "not_found": "ไม่พบข้อมูลที่ต้องการค่ะ",
+    "server_error": "ระบบขัดข้องชั่วคราว ลองใหม่อีกครั้งนะคะ",
+    "invalid_medications": "ตารางยาไม่ถูกต้อง ต้องมีชื่อยาและเวลาแบบ 08:00 ค่ะ",
+    "no_session": "ยังไม่ได้เข้าสู่ระบบ ลองโหลดหน้าใหม่อีกครั้ง",
+    "bad_code": "ไม่พบรหัสนี้ ตรวจสอบรหัสแล้วลองใหม่",
+    "too_many_sessions": "มีการสร้างผู้ใช้ใหม่บ่อยเกินไป รอสักครู่แล้วลองใหม่",
+    "stt_bad_audio": "ไฟล์เสียงไม่ถูกต้อง ลองพูดใหม่อีกครั้ง",
+    "stt_too_big": "เสียงยาวเกินไป ลองพูดให้สั้นลง",
+    "stt_busy": "ส่งเสียงบ่อยเกินไป รอสักครู่แล้วลองใหม่",
+    "stt_failed": "ฟังเสียงไม่สำเร็จ ลองใหม่หรือพิมพ์แทนได้",
+    "voice_bad_audio": "ไฟล์เสียงไม่ถูกต้อง ลองอัดใหม่อีกครั้ง",
+    "voice_length": "เสียงต้องยาว 10–15 วินาที ลองอัดใหม่",
+    "voice_consent": "ต้องติ๊กยืนยันว่าเป็นเสียงของตัวเองหรือได้รับอนุญาตจากเจ้าของเสียงก่อน",
     "voice_label": "กรุณาตั้งชื่อเสียง (ไม่เกิน 40 ตัวอักษร)",
-    "voice_busy": "บันทึกเสียงบ่อยเกินไป รอสักครู่แล้วลองใหม่นะครับ"
+    "voice_busy": "บันทึกเสียงบ่อยเกินไป รอสักครู่แล้วลองใหม่"
   },
   "fallbacks": {
     "elder_fallback": {
-      "elder_speech": "ขอโทษนะครับ{call_name} ตอนนี้ผมตอบไม่ได้ เดี๋ยวผมบอกหลานให้โทรหานะครับ",
-      "family_summary": "ระบบ AI ตอบไม่ได้ในรอบนี้ {call_name}พูดว่า: \"{text}\" กรุณาโทรหา{call_name}เพื่อสอบถามครับ",
+      "elder_speech": "ขอโทษ{na_end}{call_name} ตอนนี้{self}ตอบไม่ได้ ลองพูดใหม่อีกครั้ง{na_end} ถ้าไม่สบายมากให้โทรหนึ่งหกหกเก้า{na_end}",
+      "family_summary": "ระบบ AI ตอบไม่ได้ในรอบนี้ {call_name}พูดว่า: \"{text}\" กรุณาโทรหา{call_name}เพื่อสอบถามค่ะ",
       "risk_level": "watch",
       "topics": ["system_fallback"],
       "suggested_action": "โทรหา{call_name}เพื่อสอบถามโดยตรง",

@@ -34,33 +34,44 @@ const services = [
   { name: 'ศูนย์ทดสอบ ก', type: 'health_center', lat: 13.87, lon: 100.6, address: 'x', source: 'test fixture' },
 ];
 
-let server;
-let base;
-let store;
-let token; // the current test's anonymous user
-before(async () => {
-  const created = createApp({ config, log: silent, llm, stt, fetchImpl: fakeFetch, services });
-  store = created.store;
-  await store.migrate?.();
-  server = created.app.listen(0);
+// main app = default config (family channel off); fam app = same config with the family channel on
+async function start(cfg) {
+  const created = createApp({ config: cfg, log: silent, llm, stt, fetchImpl: fakeFetch, services });
+  await created.store.migrate?.();
+  const server = created.app.listen(0);
   await new Promise((r) => server.once('listening', r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  return { server, store: created.store, base: `http://127.0.0.1:${server.address().port}` };
+}
+const stop = async (a) => {
+  a.server.close();
+  await a.store.close();
+};
+let main;
+let fam;
+let base;
+let token; // the current test's anonymous user on the main app
+let ftoken; // ... and on the family-channel app
+before(async () => {
+  main = await start(config);
+  fam = await start({ ...config, features: { ...config.features, family_channel: true } });
+  base = main.base;
 });
 after(async () => {
-  server.close();
-  await store.close();
+  await Promise.all([stop(main), stop(fam)]);
 });
-const newSession = async () => (await fetch(`${base}/api/session`, { method: 'POST' })).json();
+const newSession = async (b = base) => (await fetch(`${b}/api/session`, { method: 'POST' })).json();
 beforeEach(async () => {
   replies.length = 0;
   llm.calls.length = 0;
   token = (await newSession()).token; // every test gets a fresh user with a fresh household
+  ftoken = (await newSession(fam.base)).token;
 });
 const auth = (t) => ({ 'x-user-token': t ?? token });
-const post = (path, body, t) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...auth(t) }, body: JSON.stringify(body) })
+const send = (method, path, body, t, b = base) => fetch(b + path, { method, headers: { 'content-type': 'application/json', ...auth(t) }, body: JSON.stringify(body) })
   .then(async (r) => ({ status: r.status, body: await r.json() }));
-const get = (path, t) => fetch(base + path, { headers: auth(t) }).then(async (r) => ({ status: r.status, body: await r.json() }));
-
+const post = (path, body, t, b) => send('POST', path, body, t, b);
+const put = (path, body, t, b) => send('PUT', path, body, t, b);
+const get = (path, t, b = base) => fetch(b + path, { headers: auth(t) }).then(async (r) => ({ status: r.status, body: await r.json() }));
 const elderReply = (over = {}) => ({
   elder_speech: 'ดีค่ะยาย วันนี้ร้อน 38 องศา ออกไปตอน 17:00 นะคะ',
   family_summary: 'ยายจะไปตลาด วันนี้ร้อนระดับเตือนภัย',
@@ -89,7 +100,10 @@ test('normal speech goes through the LLM with real context and Thai number conve
   assert.equal(sent.environment.heat_level, 'เตือนภัย');
   assert.equal(sent.advice_flags.hot_for_going_out, true);
   assert.equal(sent.nearby_services[0].name, 'ศูนย์ทดสอบ ก');
-  assert.match(llm.calls[0].system, /น้องรัสเซล/);
+  assert.match(llm.calls[0].system, /ROLE: GRANDCHILD \("น้องรัสเซล"\)/);
+  assert.match(llm.calls[0].system, /Refer to yourself ONLY as "รัสเซล"/);
+  assert.match(llm.calls[0].system, /NO family member connected/);
+  assert.doesNotMatch(llm.calls[0].system, /\{(call_name|self|end|q_end|na_end|persona_context|family_rule)\}/);
 });
 
 test('invalid JSON is retried once', async () => {
@@ -133,18 +147,18 @@ test('medication_taken marks today\'s dose', async () => {
 
 test('family message is relayed through the elder outbox and can add a reminder', async () => {
   replies.push({ elder_speech: 'ยายคะ หลานฝากเตือนกินยาตอน 20:00 นะคะ', intent: 'reminder', sets_medication_reminder: { name: 'ยาเบาหวาน', time: '20:00' } });
-  const r = await post('/api/family/send', { text: 'เตือนยายกินยาเบาหวานสองทุ่ม' });
+  const r = await post('/api/family/send', { text: 'เตือนยายกินยาเบาหวานสองทุ่ม' }, ftoken, fam.base);
   assert.equal(r.status, 200);
   assert.match(r.body.elder_speech, /สองทุ่ม/);
   assert.equal(r.body.medication_added, 'ยาเบาหวาน');
-  const s = await get('/api/state?since=0');
+  const s = await get('/api/state?since=0', ftoken, fam.base);
   assert.equal(s.body.elder_outbox.length, 1);
-  assert.equal((await get(`/api/state?since=${s.body.latest_seq}`)).body.elder_outbox.length, 0);
+  assert.equal((await get(`/api/state?since=${s.body.latest_seq}`, ftoken, fam.base)).body.elder_outbox.length, 0);
 });
 
 test('family LLM failure returns a friendly Thai error', async () => {
   replies.push('x', 'y');
-  const r = await post('/api/family/send', { text: 'ถามยายว่ากินข้าวยัง' });
+  const r = await post('/api/family/send', { text: 'ถามยายว่ากินข้าวยัง' }, ftoken, fam.base);
   assert.equal(r.status, 503);
   assert.match(r.body.error, /ไม่สำเร็จ/);
 });
@@ -179,16 +193,16 @@ test('protected routes reject a missing, malformed or unknown token', async () =
   assert.equal((await fetch(`${base}/api/health`)).status, 200);
 });
 test('each user has their own timeline, medications and outbox', async () => {
-  const other = (await newSession()).token;
+  const other = (await newSession(fam.base)).token;
   replies.push(elderReply({ medication_taken: true, risk_level: 'normal' }));
-  await post('/api/elder/speak', { transcript: 'กินยาแล้วจ้ะ' });
+  await post('/api/elder/speak', { transcript: 'กินยาแล้วจ้ะ' }, ftoken, fam.base);
   replies.push({ elder_speech: 'ยายคะ หลานฝากเตือนนะคะ', intent: 'reminder', sets_medication_reminder: { name: 'ยาเบาหวาน', time: '20:00' } });
-  await post('/api/family/send', { text: 'เตือนยายกินยาเบาหวานสองทุ่ม' });
-  const mine = (await get('/api/state?since=0')).body;
+  await post('/api/family/send', { text: 'เตือนยายกินยาเบาหวานสองทุ่ม' }, ftoken, fam.base);
+  const mine = (await get('/api/state?since=0', ftoken, fam.base)).body;
   assert.equal(mine.timeline.length, 2);
   assert.equal(mine.today.medications.length, 2);
   assert.equal(mine.elder_outbox.length, 1);
-  const theirs = (await get('/api/state?since=0', other)).body;
+  const theirs = (await get('/api/state?since=0', other, fam.base)).body;
   assert.equal(theirs.timeline.length, 0);
   assert.equal(theirs.today.medications.length, 1);
   assert.equal(theirs.today.medications[0].taken_today, false);
@@ -204,13 +218,13 @@ test('the LLM context only contains the caller\'s own history', async () => {
   assert.equal(llm.calls[1].user.includes('ข้อความลับของคนแรก'), false);
 });
 test('a request cannot choose another household by id', async () => {
-  const other = await newSession();
-  const otherId = (await get('/api/state', other.token)).body.elder.id;
+  const other = await newSession(fam.base);
+  const otherId = (await get('/api/state', other.token, fam.base)).body.elder.id;
   replies.push({ elder_speech: 'ยายคะ', intent: 'chat', sets_medication_reminder: null });
-  await post('/api/family/send', { text: 'ทดสอบข้อความ', elder_id: otherId });
-  assert.equal((await get('/api/state', other.token)).body.timeline.length, 0);
-  assert.equal((await get('/api/state')).body.timeline.length, 1);
-  const viaQuery = (await get(`/api/state?elder_id=${otherId}`)).body;
+  await post('/api/family/send', { text: 'ทดสอบข้อความ', elder_id: otherId }, ftoken, fam.base);
+  assert.equal((await get('/api/state', other.token, fam.base)).body.timeline.length, 0);
+  assert.equal((await get('/api/state', ftoken, fam.base)).body.timeline.length, 1);
+  const viaQuery = (await get(`/api/state?elder_id=${otherId}`, ftoken, fam.base)).body;
   assert.notEqual(viaQuery.elder.id, otherId);
 });
 test('joining with a household code shares the household; bad codes are rejected', async () => {
@@ -305,4 +319,46 @@ test('riddle game: start, wrong then right answer, and exchanges appear in histo
   const h = await get('/api/history');
   assert.ok(h.body.days[0].items.length >= 4);
   assert.equal(h.body.days[0].items[0].you, 'ขอเล่นเกมทายปริศนา');
+});
+
+test('profile switch: ตา + female persona changes prompt and fixed safety text', async () => {
+  const p = await put('/api/profile', { call_name: 'ตา', persona_gender: 'female' });
+  assert.equal(p.status, 200);
+  assert.deepEqual([p.body.call_name, p.body.persona_gender], ['ตา', 'female']);
+  assert.equal((await get('/api/profile')).body.call_name, 'ตา');
+  const em = await post('/api/elder/speak', { transcript: 'เจ็บหน้าอก' });
+  assert.match(em.body.elder_speech, /^ตาคะ /);
+  assert.doesNotMatch(em.body.elder_speech, /ครับ/);
+  replies.push(elderReply());
+  await post('/api/elder/speak', { transcript: 'สวัสดีจ้ะ' });
+  assert.match(llm.calls[0].system, /Call the elder "ตา"/);
+  assert.match(llm.calls[0].system, /End sentences with "ค่ะ"/);
+  assert.equal((await post('/api/elder/speak', { transcript: '' })).body.elder_speech, 'ตาพูดอีกครั้งได้ไหมคะ');
+  // another user is unaffected
+  assert.equal((await get('/api/profile', (await newSession()).token)).body.call_name, 'ยาย');
+});
+test('profile rejects unknown values and needs a session', async () => {
+  assert.equal((await put('/api/profile', { call_name: 'ป้า' })).status, 400);
+  assert.equal((await put('/api/profile', { persona_gender: 'robot' })).status, 400);
+  assert.equal((await put('/api/profile', {})).status, 400);
+  assert.equal((await fetch(`${base}/api/profile`)).status, 401);
+});
+test('grandchild context can be turned off in config', async () => {
+  const off = await start({ ...config, persona: { ...config.persona, context: { ...config.persona.context, enabled: false } } });
+  try {
+    const t = (await newSession(off.base)).token;
+    replies.push(elderReply());
+    await post('/api/elder/speak', { transcript: 'สวัสดีจ้ะ' }, t, off.base);
+    assert.doesNotMatch(llm.calls[0].system, /ROLE: GRANDCHILD/);
+    assert.match(llm.calls[0].system, /Call the elder "ยาย"/);
+  } finally {
+    await stop(off);
+  }
+});
+test('family channel is off by default', async () => {
+  const r = await post('/api/family/send', { text: 'ถามยายว่ากินข้าวยัง' });
+  assert.equal(r.status, 404);
+  assert.match(r.body.error, /ยังไม่เปิดใช้งาน/);
+  assert.equal(llm.calls.length, 0);
+  assert.equal((await get('/api/ui-config')).body.features.family_channel, false);
 });

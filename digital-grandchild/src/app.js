@@ -102,7 +102,36 @@ export function createApp({ config, log, llm, stt, tts, fetchImpl = fetch, servi
     res.json({ ok: true, llm: { provider: llm.name, ready: llm.ready }, services_loaded: nearby.count() });
   });
 
-  app.get('/api/ui-config', (_req, res) => res.json(config.ui));
+  const personaOptions = {
+    name: config.persona.name,
+    genders: Object.fromEntries(Object.entries(config.persona.genders).map(([k, g]) => [k, g.label])),
+    elder_call_names: config.elder_call_names,
+  };
+  const publicProfile = async (id) => {
+    const p = (await store.get(id)).profile;
+    return { id, name: p.name, call_name: p.call_name, district: p.district, persona_gender: p.persona_gender };
+  };
+
+  app.get('/api/ui-config', (_req, res) => res.json({ ...config.ui, features: config.features, persona: personaOptions }));
+
+  // Frontend sets who the elder is (ตา/ยาย) and whether น้องรัสเซล speaks as male or female.
+  app.get('/api/profile', requireUser, async (req, res) => res.json(await publicProfile(req.elderId)));
+  app.put('/api/profile', requireUser, async (req, res) => {
+    const id = req.elderId;
+    const { call_name, persona_gender } = req.body || {};
+    const changes = {};
+    if (call_name !== undefined) {
+      if (!config.elder_call_names.includes(call_name)) throw new UserError(400, msg.invalid_profile);
+      changes.call_name = call_name;
+    }
+    if (persona_gender !== undefined) {
+      if (!Object.hasOwn(config.persona.genders, persona_gender)) throw new UserError(400, msg.invalid_profile);
+      changes.persona_gender = persona_gender;
+    }
+    if (!Object.keys(changes).length) throw new UserError(400, msg.invalid_profile);
+    await store.updateProfile(id, changes);
+    res.json(await publicProfile(id));
+  });
 
   app.post('/api/session', async (req, res) => {
     if (!sessionRateOk(req.ip)) throw new UserError(429, msg.too_many_sessions);
@@ -130,7 +159,9 @@ export function createApp({ config, log, llm, stt, tts, fetchImpl = fetch, servi
       store.latestSeq(id),
     ]);
     res.json({
-      elder: { id, name: e.profile.name, call_name: e.profile.call_name, district: e.profile.district },
+      elder: await publicProfile(id),
+      persona: { name: config.persona.name, gender: e.profile.persona_gender },
+      features: config.features,
       today: {
         date: now.date,
         environment: env,
@@ -221,6 +252,7 @@ export function createApp({ config, log, llm, stt, tts, fetchImpl = fetch, servi
   });
 
   app.post('/api/family/send', requireUser, async (req, res) => {
+    if (!config.features.family_channel) throw new UserError(404, msg.feature_disabled);
     const ctx = await runPipeline('family_message', { elderId: req.elderId, input: text(req.body?.text) }, deps);
     res.json({ ...ctx.result, source: ctx.source ?? null, seq: ctx.turn?.seq ?? null, medication_added: ctx.meta.medication_added ?? null });
   });

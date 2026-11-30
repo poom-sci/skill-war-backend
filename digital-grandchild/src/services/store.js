@@ -53,6 +53,11 @@ export function createStore(config) {
       const h = households.get(id);
       return h ? { profile: h.profile } : null;
     },
+    async updateProfile(id, changes) {
+      const h = need(id);
+      h.profile = { ...h.profile, ...changes };
+      return h.profile;
+    },
     async addTurn(id, turn) {
       const h = need(id);
       const t = { seq: ++seq, at: new Date().toISOString(), ...turn };

@@ -159,6 +159,10 @@ export function createPgStore(config, { connectionString, log }) {
       const r = await one('select profile from households where id = $1', [id]);
       return r ? { profile: r.profile } : null;
     },
+    async updateProfile(id, changes) {
+      const r = await one('update households set profile = profile || $2::jsonb where id = $1 returning profile', [id, changes]);
+      return r?.profile ?? null;
+    },
     async addTurn(id, turn) {
       const r = await one('insert into turns (household_id, data) values ($1,$2) returning seq, at', [id, turn]);
       await pool.query(

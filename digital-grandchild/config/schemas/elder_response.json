@@ -1,12 +1,59 @@
 {
   "type": "object",
-  "required": ["elder_speech", "family_summary", "risk_level", "topics", "suggested_action", "medication_taken"],
+  "required": [
+    "elder_speech",
+    "family_summary",
+    "risk_level",
+    "topics",
+    "suggested_action",
+    "medication_taken"
+  ],
   "properties": {
-    "elder_speech": { "type": "string", "minLength": 1, "maxLength": 300 },
-    "family_summary": { "type": "string", "minLength": 1, "maxLength": 600 },
-    "risk_level": { "type": "string", "enum": ["normal", "watch", "urgent"] },
-    "topics": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 40 } },
-    "suggested_action": { "type": "string", "maxLength": 300 },
-    "medication_taken": { "type": ["boolean", "null"] }
+    "elder_speech": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300,
+      "not_patterns": [
+        {
+          "pattern": "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\p{Script=Cyrillic}]",
+          "message": "contains Chinese/Japanese/Korean/Cyrillic characters; write Thai only"
+        },
+        {
+          "pattern": "หนึ่ง(หก|เก้า)(?!หกเก้า|หนึ่ง)",
+          "message": "wrong phone number; write emergency numbers as digits exactly: 1669 or 191"
+        }
+      ]
+    },
+    "family_summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 600
+    },
+    "risk_level": {
+      "type": "string",
+      "enum": [
+        "normal",
+        "watch",
+        "urgent"
+      ]
+    },
+    "topics": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "maxLength": 40
+      }
+    },
+    "suggested_action": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "medication_taken": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    }
   }
 }

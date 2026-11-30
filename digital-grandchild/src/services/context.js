@@ -8,6 +8,14 @@ export function createContextService({ config, store, environment, nearby }) {
     ? { at: t.at, from: 'grandchild', message: t.input, relayed_to_elder: t.elder_speech }
     : { at: t.at, from: 'elder', said: t.input, companion_replied: t.elder_speech, risk_level: t.risk_level });
 
+  // Flags + ready-made Thai advice (config/rules/environment.json going_out.notes) for when the elder goes out.
+  function adviceFlags(env) {
+    const hot = env.feels_like != null && env.feels_like >= g.feels_like_min;
+    const pm25 = env.pm25 != null && env.pm25 > g.pm25_above;
+    const notes = [hot && g.notes?.hot, pm25 && g.notes?.pm25].filter(Boolean);
+    return { hot_for_going_out: hot, pm25_unhealthy_for_going_out: pm25, going_out_advice: notes };
+  }
+
   return {
     async build(elderId) {
       const e = await store.get(elderId);
@@ -30,10 +38,8 @@ export function createContextService({ config, store, environment, nearby }) {
           source: env.source,
         },
         environment_available: Boolean(env),
-        advice_flags: env ? {
-          hot_for_going_out: env.feels_like != null && env.feels_like >= g.feels_like_min,
-          pm25_unhealthy_for_going_out: env.pm25 != null && env.pm25 > g.pm25_above,
-        } : null,
+        ...(env ? {} : { must_follow: [config.rules.environment.unavailable_instruction] }),
+        advice_flags: env ? adviceFlags(env) : null,
         nearby_services: nearby.nearest(e.profile.lat, e.profile.lon),
         medications: meds.map(({ name, time, note, taken_today }) => ({ name, time, note, taken_today })),
         recent_turns: turns.map(turnForLlm),
