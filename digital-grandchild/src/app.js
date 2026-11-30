@@ -10,6 +10,8 @@ import { createContextService } from './services/context.js';
 import { createEnvironmentService } from './services/environment.js';
 import { createRateLimiter } from './lib/rateLimit.js';
 import { createLlm } from './services/llm.js';
+import { createQueue } from './services/queue.js';
+import { createTtsWorker } from './workers/ttsWorker.js';
 import { mountGameRoutes } from './routes/games.js';
 import { mountTtsRoutes } from './routes/tts.js';
 import { createTtsEndpoint } from './services/ttsEndpoint.js';
@@ -22,7 +24,7 @@ import { UserError, zonedNow } from './lib/util.js';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export function createApp({ config, log, llm, stt, tts, fetchImpl = fetch, services, store } = {}) {
+export function createApp({ config, log, llm, stt, tts, queue, fetchImpl = fetch, services, store } = {}) {
   const problems = checkConfig(config, stepNames);
   if (problems.length) throw new Error(`invalid config:\n- ${problems.join('\n- ')}`);
 
@@ -34,6 +36,11 @@ export function createApp({ config, log, llm, stt, tts, fetchImpl = fetch, servi
   const context = createContextService({ config, store, environment, nearby });
   llm ||= createLlm(config.llm, fetchImpl);
   stt ||= createStt(config.stt, fetchImpl);
+  tts ||= createTtsEndpoint({ log: log.child('tts') });
+  queue ||= createQueue({ url: config.queue.url, log: log.child('queue') });
+  const worker = createTtsWorker({ queue, store, tts, log: log.child('tts-worker'), concurrency: config.queue.tts_concurrency, mode: config.queue.worker_mode });
+  // domain events for other services: ids and kind only, never the text of a conversation
+  const emit = (routingKey, payload) => queue.publishEvent(routingKey, payload);
   if (!llm.ready) log.warn('LLM not configured: elder replies will use the safe fallback', { problem: llm.problem });
   const deps = { config, log: log.child('pipeline'), llm, store, context };
   const msg = config.messages;
@@ -98,8 +105,15 @@ export function createApp({ config, log, llm, stt, tts, fetchImpl = fetch, servi
   const text = (v) => (typeof v === 'string' ? v : '');
   const publicTurn = ({ meta, ...t }) => t;
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, llm: { provider: llm.name, ready: llm.ready }, services_loaded: nearby.count() });
+  app.get('/api/health', async (_req, res) => {
+    res.json({
+      ok: true,
+      llm: { provider: llm.name, ready: llm.ready },
+      stt: { provider: stt.name, ready: stt.ready },
+      tts: { ready: tts.ready, worker: queue.enabled ? { mode: worker.mode, concurrency: worker.concurrency, consuming: worker.consuming } : null },
+      queue: await queue.stats(),
+      services_loaded: nearby.count(),
+    });
   });
 
   const personaOptions = {
@@ -248,12 +262,15 @@ export function createApp({ config, log, llm, stt, tts, fetchImpl = fetch, servi
   });
   app.post('/api/elder/speak', requireUser, async (req, res) => {
     const ctx = await runPipeline('elder_speech', { elderId: req.elderId, input: text(req.body?.transcript) }, deps);
+    if (ctx.turn) emit('chat.turn', { household_id: req.elderId, turn_seq: ctx.turn.seq, kind: 'elder' });
+    if (ctx.source === 'emergency_rule') emit('emergency.1669', { household_id: req.elderId, turn_seq: ctx.turn?.seq ?? null });
     res.json({ ...ctx.result, source: ctx.source ?? null, seq: ctx.turn?.seq ?? null });
   });
 
   app.post('/api/family/send', requireUser, async (req, res) => {
     if (!config.features.family_channel) throw new UserError(404, msg.feature_disabled);
     const ctx = await runPipeline('family_message', { elderId: req.elderId, input: text(req.body?.text) }, deps);
+    if (ctx.turn) emit('chat.turn', { household_id: req.elderId, turn_seq: ctx.turn.seq, kind: 'family' });
     res.json({ ...ctx.result, source: ctx.source ?? null, seq: ctx.turn?.seq ?? null, medication_added: ctx.meta.medication_added ?? null });
   });
 
@@ -278,12 +295,15 @@ export function createApp({ config, log, llm, stt, tts, fetchImpl = fetch, servi
   mountGameRoutes(app, {
     requireUser,
     games: createGames({ riddles: loadRiddles(ROOT) }),
-    onExchange: (req, { you, bot }) => store.addTurn(req.elderId, {
-      kind: 'game', input: you, source: 'game', elder_speech: bot, family_summary: '', risk_level: 'normal', topics: ['game'], suggested_action: '', meta: {},
-    }),
+    onExchange: async (req, { you, bot }) => {
+      const turn = await store.addTurn(req.elderId, {
+        kind: 'game', input: you, source: 'game', elder_speech: bot, family_summary: '', risk_level: 'normal', topics: ['game'], suggested_action: '', meta: {},
+      });
+      emit('chat.turn', { household_id: req.elderId, turn_seq: turn.seq, kind: 'game' });
+    },
   });
   // Cloned-voice replies through the HF Inference Endpoint (HF_TTS_ENDPOINT_URL + HF_TTS_TOKEN). Off when not configured.
-  mountTtsRoutes(app, { requireUser, store, tts: tts || createTtsEndpoint({ log: log.child('tts') }), log: log.child('tts') });
+  mountTtsRoutes(app, { requireUser, store, tts, queue, worker, log: log.child('tts'), rpcTimeoutMs: config.queue.rpc_timeout_ms });
 
   app.use('/api', () => {
     throw new UserError(404, msg.not_found);
@@ -309,5 +329,5 @@ export function createApp({ config, log, llm, stt, tts, fetchImpl = fetch, servi
     res.status(500).json({ error: msg.server_error });
   });
 
-  return { app, store, deps };
+  return { app, store, deps, queue, worker };
 }

@@ -5,6 +5,7 @@ export function createFakeBroker() {
   const queues = new Map(); // name -> { args, messages: [], consumers: [] }
   const touched = new Set();
   const events = []; // { exchange, routingKey, payload }
+  const sent = []; // every message sent to a named queue (not replies): { queue, payload }
   const conns = new Set();
   let nextChan = 1;
   let nextTag = 1;
@@ -92,6 +93,7 @@ export function createFakeBroker() {
           return true;
         }
         touch(name);
+        sent.push({ queue: name, payload: JSON.parse(content.toString()), size: content.length });
         const queue = queues.get(name);
         if (!queue) return true; // default exchange to a missing queue: dropped
         queue.messages.push({ content, properties });
@@ -156,6 +158,7 @@ export function createFakeBroker() {
     queues,
     touched,
     events,
+    sent,
     get connectCount() {
       return connectCount;
     },

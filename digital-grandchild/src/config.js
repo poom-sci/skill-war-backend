@@ -17,6 +17,12 @@ export function loadConfig(env = process.env) {
   cfg.server.port = Number(env.PORT) || cfg.server.port;
   cfg.log.level = env.LOG_LEVEL || cfg.log.level;
   cfg.database = { url: env.DATABASE_URL || null };
+  cfg.queue = {
+    url: env.AMQP_URL || null, // unset = no queue: /api/tts calls the HF endpoint directly
+    tts_concurrency: Math.max(1, Number(env.TTS_CONCURRENCY) || 1), // set to the number of HF replicas
+    worker_mode: env.TTS_WORKER_MODE === 'always' ? 'always' : 'demand', // see workers/ttsWorker.js
+    rpc_timeout_ms: 25_000,
+  };
   cfg.stt = {
     provider: env.STT_PROVIDER || null,
     apiKey: env.STT_API_KEY || null,
