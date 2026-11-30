@@ -17,14 +17,19 @@ async function post(fetchImpl, url, headers, body, timeoutMs) {
 
 const PROVIDERS = {
   async openai(cfg, { system, user }, fetchImpl) {
+    const base = (cfg.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
+    // api.openai.com's newer models reject max_tokens/temperature; other OpenAI-compatible hosts (Typhoon) expect them.
+    const isOpenAI = base.startsWith('https://api.openai.com');
     const body = {
       model: cfg.model,
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-      temperature: cfg.temperature,
-      max_tokens: cfg.max_tokens,
     };
+    if (isOpenAI) {
+      body.max_completion_tokens = cfg.max_tokens;
+      if (cfg.reasoningEffort) body.reasoning_effort = cfg.reasoningEffort;
+    }
+    else { body.max_tokens = cfg.max_tokens; body.temperature = cfg.temperature; }
     if (cfg.json_mode) body.response_format = { type: 'json_object' };
-    const base = (cfg.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
     const j = await post(fetchImpl, `${base}/chat/completions`, { authorization: `Bearer ${cfg.apiKey}` }, body, cfg.timeout_ms);
     return j.choices?.[0]?.message?.content ?? '';
   },

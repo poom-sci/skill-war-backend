@@ -3,7 +3,7 @@ import { steps } from './steps.js';
 
 export async function runPipeline(name, { elderId, input }, deps) {
   const { config, store, log } = deps;
-  const ctx = { pipeline: name, elderId, elder: store.get(elderId), input, meta: {}, trace: [], halted: false };
+  const ctx = { pipeline: name, elderId, elder: await store.get(elderId), input, meta: {}, trace: [], halted: false };
   for (const spec of config.pipelines[name]) {
     if (ctx.halted && !spec.always) continue;
     const started = performance.now();

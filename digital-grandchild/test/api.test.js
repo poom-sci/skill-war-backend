@@ -5,7 +5,8 @@ import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 import { createLogger } from '../src/logger.js';
 
-const config = loadConfig({});
+// Runs against the in-memory store by default; set TEST_DATABASE_URL to run the same suite against Postgres.
+const config = loadConfig({ DATABASE_URL: process.env.TEST_DATABASE_URL });
 const silent = createLogger({ level: 'error', out: { write() {} } });
 
 const replies = [];
@@ -19,6 +20,7 @@ const llm = {
   },
 };
 
+const stt = { name: 'fake', ready: true, calls: [], reply: 'วันนี้ปวดเข่านิดหน่อย', async transcribe(wav) { this.calls.push(wav.length); if (this.reply instanceof Error) throw this.reply; return this.reply; } };
 const fakeFetch = async (url) => {
   const u = String(url);
   const time = Array.from({ length: 24 }, (_, h) => `2026-11-30T${String(h).padStart(2, '0')}:00`);
@@ -35,23 +37,29 @@ const services = [
 let server;
 let base;
 let store;
+let token; // the current test's anonymous user
 before(async () => {
-  const created = createApp({ config, log: silent, llm, fetchImpl: fakeFetch, services });
+  const created = createApp({ config, log: silent, llm, stt, fetchImpl: fakeFetch, services });
   store = created.store;
+  await store.migrate?.();
   server = created.app.listen(0);
   await new Promise((r) => server.once('listening', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => server.close());
-beforeEach(() => {
+after(async () => {
+  server.close();
+  await store.close();
+});
+const newSession = async () => (await fetch(`${base}/api/session`, { method: 'POST' })).json();
+beforeEach(async () => {
   replies.length = 0;
   llm.calls.length = 0;
-  store.reset();
+  token = (await newSession()).token; // every test gets a fresh user with a fresh household
 });
-
-const post = (path, body) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+const auth = (t) => ({ 'x-user-token': t ?? token });
+const post = (path, body, t) => fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...auth(t) }, body: JSON.stringify(body) })
   .then(async (r) => ({ status: r.status, body: await r.json() }));
-const get = (path) => fetch(base + path).then(async (r) => ({ status: r.status, body: await r.json() }));
+const get = (path, t) => fetch(base + path, { headers: auth(t) }).then(async (r) => ({ status: r.status, body: await r.json() }));
 
 const elderReply = (over = {}) => ({
   elder_speech: 'ดีค่ะยาย วันนี้ร้อน 38 องศา ออกไปตอน 17:00 นะคะ',
@@ -142,10 +150,159 @@ test('family LLM failure returns a friendly Thai error', async () => {
 });
 
 test('bad input never leaks raw errors', async () => {
-  const bad = await fetch(`${base}/api/elder/speak`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{oops' });
+  const bad = await fetch(`${base}/api/elder/speak`, { method: 'POST', headers: { 'content-type': 'application/json', ...auth() }, body: '{oops' });
   assert.equal(bad.status, 400);
   assert.match((await bad.json()).error, /ไม่ถูกต้อง/);
-  const meds = await fetch(`${base}/api/medications`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ medications: [{ name: 'ยา', time: '25:00' }] }) });
+  const meds = await fetch(`${base}/api/medications`, { method: 'PUT', headers: { 'content-type': 'application/json', ...auth() }, body: JSON.stringify({ medications: [{ name: 'ยา', time: '25:00' }] }) });
   assert.equal(meds.status, 400);
   assert.equal((await get('/api/nope')).status, 404);
+});
+
+test('POST /api/session creates an anonymous user with no password', async () => {
+  const s = await newSession();
+  assert.match(s.token, /^[A-Za-z0-9_-]{43}$/);
+  assert.match(s.user.name, /^ผู้ใช้ \d{4}$/);
+  assert.match(s.household_code, /^[A-HJ-NP-Z2-9]{8}$/);
+  const me = await get('/api/session', s.token);
+  assert.equal(me.body.user.id, s.user.id);
+  assert.equal(me.body.household_code, s.household_code);
+  assert.equal('token' in me.body, false);
+});
+test('protected routes reject a missing, malformed or unknown token', async () => {
+  for (const t of [undefined, 'short', 'x'.repeat(43)]) {
+    const headers = t === undefined ? {} : { 'x-user-token': t };
+    for (const [method, path] of [['GET', '/api/state'], ['POST', '/api/elder/speak'], ['POST', '/api/family/send'], ['PUT', '/api/medications'], ['POST', '/api/demo/reset'], ['GET', '/api/session']]) {
+      const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...headers }, body: method === 'GET' ? undefined : '{}' });
+      assert.equal(r.status, 401, `${method} ${path} with token ${t}`);
+    }
+  }
+  assert.equal((await fetch(`${base}/api/health`)).status, 200);
+});
+test('each user has their own timeline, medications and outbox', async () => {
+  const other = (await newSession()).token;
+  replies.push(elderReply({ medication_taken: true, risk_level: 'normal' }));
+  await post('/api/elder/speak', { transcript: 'กินยาแล้วจ้ะ' });
+  replies.push({ elder_speech: 'ยายคะ หลานฝากเตือนนะคะ', intent: 'reminder', sets_medication_reminder: { name: 'ยาเบาหวาน', time: '20:00' } });
+  await post('/api/family/send', { text: 'เตือนยายกินยาเบาหวานสองทุ่ม' });
+  const mine = (await get('/api/state?since=0')).body;
+  assert.equal(mine.timeline.length, 2);
+  assert.equal(mine.today.medications.length, 2);
+  assert.equal(mine.elder_outbox.length, 1);
+  const theirs = (await get('/api/state?since=0', other)).body;
+  assert.equal(theirs.timeline.length, 0);
+  assert.equal(theirs.today.medications.length, 1);
+  assert.equal(theirs.today.medications[0].taken_today, false);
+  assert.equal(theirs.elder_outbox.length, 0);
+  assert.equal(theirs.latest_seq, 0);
+  assert.notEqual(theirs.elder.id, mine.elder.id);
+});
+test('the LLM context only contains the caller\'s own history', async () => {
+  const other = (await newSession()).token;
+  replies.push(elderReply(), elderReply());
+  await post('/api/elder/speak', { transcript: 'ข้อความลับของคนแรก' });
+  await post('/api/elder/speak', { transcript: 'สวัสดีจ้ะ' }, other);
+  assert.equal(llm.calls[1].user.includes('ข้อความลับของคนแรก'), false);
+});
+test('a request cannot choose another household by id', async () => {
+  const other = await newSession();
+  const otherId = (await get('/api/state', other.token)).body.elder.id;
+  replies.push({ elder_speech: 'ยายคะ', intent: 'chat', sets_medication_reminder: null });
+  await post('/api/family/send', { text: 'ทดสอบข้อความ', elder_id: otherId });
+  assert.equal((await get('/api/state', other.token)).body.timeline.length, 0);
+  assert.equal((await get('/api/state')).body.timeline.length, 1);
+  const viaQuery = (await get(`/api/state?elder_id=${otherId}`)).body;
+  assert.notEqual(viaQuery.elder.id, otherId);
+});
+test('joining with a household code shares the household; bad codes are rejected', async () => {
+  const owner = await newSession();
+  const family = await newSession();
+  replies.push(elderReply());
+  await post('/api/elder/speak', { transcript: 'สวัสดีจ้ะ' }, owner.token);
+  assert.equal((await post('/api/session/join', { code: 'ZZZZZZZZ' }, family.token)).status, 404);
+  assert.equal((await post('/api/session/join', {}, family.token)).status, 404);
+  const joined = await post('/api/session/join', { code: ` ${owner.household_code.toLowerCase()} ` }, family.token);
+  assert.equal(joined.status, 200);
+  assert.equal(joined.body.household_code, owner.household_code);
+  assert.equal((await get('/api/state', family.token)).body.timeline.length, 1);
+});
+test('demo reset only clears the caller\'s household', async () => {
+  const other = (await newSession()).token;
+  replies.push(elderReply(), elderReply());
+  await post('/api/elder/speak', { transcript: 'สวัสดีจ้ะ' });
+  await post('/api/elder/speak', { transcript: 'สวัสดีจ้ะ' }, other);
+  assert.equal((await post('/api/demo/reset', {})).status, 200);
+  assert.equal((await get('/api/state')).body.timeline.length, 0);
+  assert.equal((await get('/api/state', other)).body.timeline.length, 1);
+});
+
+const wavBytes = (seconds, { rate = 24000, channels = 1 } = {}) => {
+  const n = Math.round(seconds * rate * channels);
+  const b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(channels, 22); b.writeUInt32LE(rate, 24);
+  b.writeUInt32LE(rate * channels * 2, 28); b.writeUInt16LE(channels * 2, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  return b;
+};
+const sendWav = (path, body, headers = {}, t) => fetch(base + path, { method: path === '/api/voice' ? 'PUT' : 'POST', headers: { 'content-type': 'audio/wav', ...auth(t), ...headers }, body })
+  .then(async (r) => ({ status: r.status, body: await r.json() }));
+test('POST /api/stt transcribes WAV audio and validates input', async () => {
+  const ok = await sendWav('/api/stt', wavBytes(2, { rate: 16000 }));
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.text, 'วันนี้ปวดเข่านิดหน่อย');
+  assert.equal((await sendWav('/api/stt', Buffer.from('not audio at all, definitely not a wav file header'))).status, 400);
+  assert.equal((await sendWav('/api/stt', wavBytes(45, { rate: 16000 }))).status, 413);
+  assert.equal((await fetch(`${base}/api/stt`, { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: wavBytes(1) })).status, 401);
+  stt.reply = new Error('provider down');
+  const bad = await sendWav('/api/stt', wavBytes(2, { rate: 16000 }));
+  stt.reply = 'ok';
+  assert.equal(bad.status, 502);
+  assert.match(bad.body.error, /ไม่สำเร็จ/);
+});
+test('GET /api/history groups the caller\'s conversation by day', async () => {
+  replies.push(elderReply(), elderReply());
+  await post('/api/elder/speak', { transcript: 'สวัสดีจ้ะ' });
+  await post('/api/elder/speak', { transcript: 'วันนี้ไปตลาดมา' });
+  const h = await get('/api/history');
+  assert.equal(h.status, 200);
+  assert.equal(h.body.days.length, 1);
+  assert.deepEqual(h.body.days[0].items.map((i) => i.you), ['สวัสดีจ้ะ', 'วันนี้ไปตลาดมา']);
+  const other = await get('/api/history', (await newSession()).token);
+  assert.deepEqual(other.body.days, []);
+});
+test('voice profile: consent, length and format are enforced; saved per household; deletable', async () => {
+  const meta = { 'x-voice-label': encodeURIComponent('เสียงหลานนุ่น'), 'x-voice-text': encodeURIComponent('วันนี้อากาศดีมากเลยนะคะ ฉันอยากชวนคุณยายออกไปเดินเล่น'), 'x-voice-consent': 'confirmed' };
+  assert.equal((await get('/api/voice')).body.profile, null);
+  assert.equal((await sendWav('/api/voice', wavBytes(12), { ...meta, 'x-voice-consent': 'no' })).status, 400);
+  assert.equal((await sendWav('/api/voice', wavBytes(3), meta)).status, 400);
+  assert.equal((await sendWav('/api/voice', wavBytes(20), meta)).status, 400);
+  assert.equal((await sendWav('/api/voice', wavBytes(12, { channels: 2 }), meta)).status, 400);
+  assert.equal((await sendWav('/api/voice', wavBytes(12), { ...meta, 'x-voice-label': '' })).status, 400);
+  const saved = await sendWav('/api/voice', wavBytes(12), meta);
+  assert.equal(saved.status, 201);
+  assert.equal(saved.body.profile.label, 'เสียงหลานนุ่น');
+  assert.equal((await get('/api/voice')).body.profile.seconds, 12);
+  assert.equal((await get('/api/voice', (await newSession()).token)).body.profile, null);
+  assert.equal((await fetch(`${base}/api/voice`, { method: 'DELETE', headers: auth() })).status, 200);
+  assert.equal((await get('/api/voice')).body.profile, null);
+});
+
+test('riddle game: start, wrong then right answer, and exchanges appear in history', async () => {
+  const start = await post('/api/games/riddle/start', { exclude: [] });
+  assert.equal(start.status, 200);
+  assert.ok(start.body.id && start.body.question);
+  const wrong = await post('/api/games/riddle/answer', { id: start.body.id, answer: 'ตอบมั่วไปก่อน', attempt: 1 });
+  assert.equal(wrong.status, 200);
+  assert.equal(wrong.body.correct, false);
+  assert.equal(wrong.body.done, false);
+  const reveal = await post('/api/games/riddle/answer', { id: start.body.id, answer: 'ไม่รู้', attempt: 3 });
+  assert.equal(reveal.body.done, true);
+  const right = await post('/api/games/riddle/answer', { id: start.body.id, answer: reveal.body.answer, attempt: 1 });
+  assert.equal(right.body.correct, true);
+  assert.equal((await post('/api/games/riddle/answer', { id: start.body.id, answer: '' })).status, 400);
+  assert.equal((await post('/api/games/riddle/answer', { id: 'nope', answer: 'x' })).status, 404);
+  assert.equal((await fetch(`${base}/api/games/riddle/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 401);
+  const h = await get('/api/history');
+  assert.ok(h.body.days[0].items.length >= 4);
+  assert.equal(h.body.days[0].items[0].you, 'ขอเล่นเกมทายปริศนา');
 });

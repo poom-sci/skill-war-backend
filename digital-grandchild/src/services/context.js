@@ -10,9 +10,13 @@ export function createContextService({ config, store, environment, nearby }) {
 
   return {
     async build(elderId) {
-      const e = store.get(elderId);
+      const e = await store.get(elderId);
       const now = zonedNow(config.timezone);
-      const env = await environment.get(e.profile.lat, e.profile.lon, now.hour);
+      const [env, meds, turns] = await Promise.all([
+        environment.get(e.profile.lat, e.profile.lon, now.hour),
+        store.medicationsWithStatus(elderId, now.date),
+        store.recentTurns(elderId, config.context.recent_turns),
+      ]);
       return {
         elder: { call_name: e.profile.call_name, name: e.profile.name, age: e.profile.age, district: e.profile.district },
         now: { date: now.date, time: now.time, weekday: now.weekday, timezone: config.timezone },
@@ -31,8 +35,8 @@ export function createContextService({ config, store, environment, nearby }) {
           pm25_unhealthy_for_going_out: env.pm25 != null && env.pm25 > g.pm25_above,
         } : null,
         nearby_services: nearby.nearest(e.profile.lat, e.profile.lon),
-        medications: store.medicationsWithStatus(elderId, now.date).map(({ name, time, note, taken_today }) => ({ name, time, note, taken_today })),
-        recent_turns: store.recentTurns(elderId, config.context.recent_turns).map(turnForLlm),
+        medications: meds.map(({ name, time, note, taken_today }) => ({ name, time, note, taken_today })),
+        recent_turns: turns.map(turnForLlm),
       };
     },
   };
