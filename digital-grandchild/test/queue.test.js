@@ -43,13 +43,14 @@ test('only skillwar.* names are ever touched', async () => {
   await q.close();
 });
 
-test('topology: durable jobs queue dead-letters into the DLQ', async () => {
+test('topology: abandoned jobs expire quietly; only failed jobs reach the DLQ', async () => {
   const broker = createFakeBroker();
   const q = make(broker);
   await q.start();
   const jobs = broker.queues.get(NAMES.jobs);
-  assert.equal(jobs.args['x-dead-letter-routing-key'], NAMES.dlq);
-  assert.ok(jobs.args['x-message-ttl'] > 0);
+  assert.ok(jobs.args['x-message-ttl'] > 0 && jobs.args['x-message-ttl'] <= 30_000);
+  assert.equal('x-dead-letter-exchange' in jobs.args, false, 'expired jobs must not be dead-lettered');
+  assert.equal('x-dead-letter-routing-key' in jobs.args, false);
   assert.ok(broker.queues.has(NAMES.dlq));
   await q.close();
 });

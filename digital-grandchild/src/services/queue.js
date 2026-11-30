@@ -4,7 +4,7 @@
 // with "skillwar." (assertOurs). It never purges, deletes or consumes anything else.
 //
 //   skillwar.tts.jobs   durable work queue (RPC: replyTo = amq.rabbitmq.reply-to + correlationId)
-//   skillwar.tts.dlq    durable dead-letter queue (jobs that failed after retries, or expired unconsumed)
+//   skillwar.tts.dlq    durable dead-letter queue (jobs the worker gave up on after retries, or whose handler crashed)
 //   skillwar.events     topic exchange: chat.turn, emergency.1669 (ids and kind only, never text)
 //
 // No AMQP_URL means "disabled": every method is a cheap no-op/throws QueueDisabled and the caller falls back.
@@ -29,12 +29,9 @@ export class QueueTimeout extends Error {
     this.code = 'TIMEOUT';
   }
 }
-const JOBS_ARGS = {
-  'x-message-ttl': 60_000, // a person waits ~25s at most; older jobs are dead-lettered instead of served late
-  'x-max-length': 500,
-  'x-dead-letter-exchange': '',
-  'x-dead-letter-routing-key': NAMES.dlq,
-};
+// A person waits ~25s at most, so a job older than 30s was abandoned: it simply expires. It is NOT dead-lettered, otherwise
+// every timed-out request would land in the DLQ. The DLQ only receives jobs the worker gave up on (see ttsWorker.js).
+const JOBS_ARGS = { 'x-message-ttl': 30_000, 'x-max-length': 500 };
 const DLQ_ARGS = { 'x-message-ttl': 7 * 86_400_000, 'x-max-length': 1000 };
 
 /** Declares our topology. Shared by the queue client and the tests so the arguments never drift. */
