@@ -79,6 +79,7 @@ export const steps = {
       const msg = attempt === 0 ? user
         : `${user}\n\nYour previous reply was invalid (${lastError}). Return ONLY valid JSON matching the required format.`;
       let raw;
+      ctx.meta.llm_calls = (ctx.meta.llm_calls || 0) + 1;
       try {
         raw = await llm.complete({ system, user: msg });
       } catch (e) {

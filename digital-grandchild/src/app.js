@@ -248,13 +248,13 @@ export function createApp({ config, log, llm, stt, tts, fetchImpl = fetch, servi
   });
   app.post('/api/elder/speak', requireUser, async (req, res) => {
     const ctx = await runPipeline('elder_speech', { elderId: req.elderId, input: text(req.body?.transcript) }, deps);
-    res.json({ ...ctx.result, source: ctx.source ?? null, seq: ctx.turn?.seq ?? null });
+    res.json({ ...ctx.result, source: ctx.source ?? null, seq: ctx.turn?.seq ?? null, trace: ctx.publicTrace });
   });
 
   app.post('/api/family/send', requireUser, async (req, res) => {
     if (!config.features.family_channel) throw new UserError(404, msg.feature_disabled);
     const ctx = await runPipeline('family_message', { elderId: req.elderId, input: text(req.body?.text) }, deps);
-    res.json({ ...ctx.result, source: ctx.source ?? null, seq: ctx.turn?.seq ?? null, medication_added: ctx.meta.medication_added ?? null });
+    res.json({ ...ctx.result, source: ctx.source ?? null, seq: ctx.turn?.seq ?? null, medication_added: ctx.meta.medication_added ?? null, trace: ctx.publicTrace });
   });
 
   app.put('/api/medications', requireUser, async (req, res) => {

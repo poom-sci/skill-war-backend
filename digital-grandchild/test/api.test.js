@@ -84,8 +84,26 @@ test('emergency skips the LLM and returns urgent', async () => {
   assert.equal(r.body.risk_level, 'urgent');
   assert.equal(r.body.source, 'emergency_rule');
   assert.equal(llm.calls.length, 0);
+  assert.deepEqual(r.body.trace.steps.map((s) => s.step), ['preprocess', 'emergency_check', 'record_turn']);
+  assert.ok(r.body.trace.skipped.includes('llm_json'));
+  assert.equal(r.body.trace.llm_calls, 0);
+  assert.equal(r.body.trace.emergency_rule, 'เจ็บหน้าอก');
   const s = await get('/api/state');
   assert.equal(s.body.timeline[0].risk_level, 'urgent');
+});
+
+test('trace shows every step, context used and flags for a normal turn', async () => {
+  replies.push(elderReply({ risk_level: 'normal' }));
+  const r = await post('/api/elder/speak', { transcript: 'ปวดหัว กินยาความดันเพิ่มอีกเม็ดได้ไหม' });
+  const t = r.body.trace;
+  assert.deepEqual(t.steps.map((s) => s.step),
+    ['preprocess', 'emergency_check', 'build_context', 'detect_flags', 'llm_json', 'thai_speech', 'apply_medication', 'record_turn']);
+  assert.equal(t.llm_calls, 1);
+  assert.deepEqual(t.flags, ['medicine_dose_question']);
+  assert.equal(r.body.risk_level, 'watch'); // raised from normal by the flag
+  assert.equal(t.context_used.environment, true);
+  assert.deepEqual(t.context_used.nearby_services, ['ศูนย์ทดสอบ ก (0.5 กม.)']);
+  assert.match(JSON.parse(llm.calls[0].user.split('\n')[1]).must_follow[0], /pharmacist/);
 });
 
 test('normal speech goes through the LLM with real context and Thai number conversion', async () => {
@@ -111,6 +129,7 @@ test('invalid JSON is retried once', async () => {
   const r = await post('/api/elder/speak', { transcript: 'สวัสดีจ้ะ' });
   assert.equal(r.body.source, 'llm');
   assert.equal(llm.calls.length, 2);
+  assert.equal(r.body.trace.llm_calls, 2);
   assert.match(llm.calls[1].user, /Return ONLY valid JSON/);
 });
 
