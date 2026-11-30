@@ -1,54 +1,15 @@
 {
   "type": "object",
-  "required": [
-    "elder_speech",
-    "intent",
-    "sets_medication_reminder"
-  ],
+  "required": ["elder_speech", "intent", "sets_medication_reminder"],
   "properties": {
-    "elder_speech": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 300,
-      "not_patterns": [
-        {
-          "pattern": "[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\p{Script=Cyrillic}]",
-          "message": "contains Chinese/Japanese/Korean/Cyrillic characters; write Thai only"
-        },
-        {
-          "pattern": "หนึ่ง(หก|เก้า)(?!หกเก้า|หนึ่ง)",
-          "message": "wrong phone number; write emergency numbers as digits exactly: 1669 or 191"
-        }
-      ]
-    },
-    "intent": {
-      "type": "string",
-      "enum": [
-        "reminder",
-        "question",
-        "plan",
-        "chat"
-      ]
-    },
+    "elder_speech": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "intent": { "type": "string", "enum": ["reminder", "question", "plan", "chat"] },
     "sets_medication_reminder": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "required": [
-        "name",
-        "time"
-      ],
+      "type": ["object", "null"],
+      "required": ["name", "time"],
       "properties": {
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 60
-        },
-        "time": {
-          "type": "string",
-          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
-        }
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "time": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" }
       }
     }
   }

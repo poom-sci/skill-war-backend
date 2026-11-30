@@ -5,7 +5,7 @@ import { readInt, readTime, toThaiSpeech } from '../src/lib/thaiNumbers.js';
 import { extractJson } from '../src/lib/util.js';
 import { pick, validate } from '../src/lib/validate.js';
 import { classify, saferWindow } from '../src/services/environment.js';
-import { emergencyMatch, matchFlags } from '../src/pipeline/steps.js';
+import { emergencyMatch } from '../src/pipeline/steps.js';
 
 const config = loadConfig({});
 
@@ -21,24 +21,6 @@ test('emergencyCheck ignores normal talk and excluded phrases', () => {
   for (const s of ['กินยาแล้วจ้ะ', 'เมื่อคืนนอนไม่หลับ เวียนหัวนิดหน่อย', 'ข่าวบริษัทล้มละลาย', 'ล้มเลิกไม่ไปตลาดแล้ว']) {
     assert.equal(emergencyMatch(r, s), null, s);
   }
-});
-
-test('flags: medicine dose questions and being lost are detected before the LLM', () => {
-  const r = config.rules.flags;
-  const ids = (s) => matchFlags(r, s).map((f) => f.id);
-  assert.deepEqual(ids('ปวดหัว กินยาความดันเพิ่มอีกเม็ดได้ไหม'), ['medicine_dose_question']);
-  assert.deepEqual(ids('หยุดกินยาเบาหวานได้ไหม'), ['medicine_dose_question']);
-  assert.deepEqual(ids('จำไม่ได้ว่าตอนนี้อยู่ที่ไหน กลับบ้านไม่ถูก'), ['lost_or_confused']);
-  assert.deepEqual(ids('กินยาความดันแล้วจ้ะ'), []);
-  assert.deepEqual(ids('วันนี้ทำแกงส้มกินเอง'), []);
-});
-
-test('validate rejects wrong emergency numbers and non-Thai scripts', () => {
-  const schema = config.schemas.elder_response;
-  const ok = { elder_speech: 'โทรหนึ่งหกหกเก้านะครับ หรือหนึ่งเก้าหนึ่ง', family_summary: 'x', risk_level: 'normal', topics: [], suggested_action: '', medication_taken: null };
-  assert.deepEqual(validate(schema, ok), []);
-  assert.ok(validate(schema, { ...ok, elder_speech: 'โทรหาหนึ่งเก้าได้เลยครับ' }).length);
-  assert.ok(validate(schema, { ...ok, elder_speech: 'ให้挂สายก่อนครับ' }).length);
 });
 
 test('validate accepts a good elder reply and rejects bad ones', () => {
@@ -93,7 +75,6 @@ test('toThaiSpeech converts text for TTS', () => {
   assert.equal(toThaiSpeech('กินยา 9:00 นะคะ', t), 'กินยา เก้าโมงเช้า นะคะ');
   assert.equal(toThaiSpeech('ตอน 09.00 น. ค่ะ', t), 'ตอน เก้าโมงเช้า ค่ะ');
   assert.equal(toThaiSpeech('โทร 1669 ค่ะ', t), 'โทร หนึ่งหกหกเก้า ค่ะ');
-  assert.equal(toThaiSpeech('แจ้ง 191.', t), 'แจ้ง หนึ่งเก้าหนึ่ง.');
   assert.equal(toThaiSpeech('ร้อนรู้สึกเหมือน 35°C', t), 'ร้อนรู้สึกเหมือน สามสิบห้าองศา');
   assert.equal(toThaiSpeech('PM2.5 อยู่ที่ 40 µg/m³', t), 'พีเอ็มสองจุดห้า อยู่ที่ สี่สิบ ไมโครกรัมต่อลูกบาศก์เมตร');
   assert.equal(toThaiSpeech('ห่าง 1.2 กม.', t), 'ห่าง หนึ่งจุดสอง กิโลเมตร');

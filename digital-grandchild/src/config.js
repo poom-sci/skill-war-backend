@@ -42,21 +42,9 @@ export function checkConfig(cfg, stepNames) {
   }
   for (const p of ['elder_speech', 'family_message']) if (!cfg.pipelines[p]) errs.push(`missing pipeline ${p}`);
   if (!cfg.elders?.some((e) => e.id === cfg.default_elder_id)) errs.push('default_elder_id does not match any elder');
-  const genders = Object.keys(cfg.persona?.genders || {});
-  if (!cfg.persona?.name || !cfg.persona?.self || !genders.length) errs.push('persona: name, self and genders are required');
-  for (const g of genders) {
-    for (const k of ['end', 'q_end', 'na_end']) if (!cfg.persona.genders[g][k]) errs.push(`persona.genders.${g}.${k} required`);
-  }
-  if (typeof cfg.persona?.context?.enabled !== 'boolean') errs.push('persona.context.enabled must be true or false');
-  if (cfg.persona?.context?.enabled && !existsSync(resolve(ROOT, cfg.persona.context.file || ''))) {
-    errs.push(`persona context file not found: ${cfg.persona.context.file}`);
-  }
-  if (!cfg.prompt_rules?.family_on || !cfg.prompt_rules?.family_off) errs.push('prompt_rules.family_on/family_off required');
-  if (typeof cfg.features?.family_channel !== 'boolean') errs.push('features.family_channel must be true or false');
   for (const e of cfg.elders || []) {
     if (typeof e.lat !== 'number' || typeof e.lon !== 'number') errs.push(`elder ${e.id}: lat/lon required`);
-    if (!cfg.elder_call_names?.includes(e.call_name)) errs.push(`elder ${e.id}: call_name must be one of elder_call_names`);
-    if (!genders.includes(e.persona_gender)) errs.push(`elder ${e.id}: persona_gender must be one of ${genders.join(', ')}`);
+    if (!e.call_name) errs.push(`elder ${e.id}: call_name required`);
   }
   for (const r of ['emergency', 'environment', 'tts']) if (!cfg.rules[r]) errs.push(`missing config/rules/${r}.json`);
   try {

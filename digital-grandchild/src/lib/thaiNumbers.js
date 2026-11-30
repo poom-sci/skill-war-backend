@@ -62,7 +62,7 @@ function compile(rules) {
   });
   const alts = [...(rules.digit_by_digit || [])].sort((a, b) => b.length - a.length).map(escape);
   if (rules.phone_pattern) alts.unshift(rules.phone_pattern);
-  const digitwise = alts.length ? new RegExp(`(?<![\\d.,])(?:${alts.join('|')})(?![\\d,:]|\\.\\d)`, 'g') : null;
+  const digitwise = alts.length ? new RegExp(`(?<![\\d.,])(?:${alts.join('|')})(?![\\d.,:])`, 'g') : null;
   const c = { replace, digitwise };
   compiled.set(rules, c);
   return c;

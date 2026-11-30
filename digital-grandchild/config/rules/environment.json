@@ -1,6 +1,5 @@
 {
   "source_label": "Open-Meteo",
-  "unavailable_instruction": "Weather data is NOT available right now. Do not say or guess anything about today's heat, sun, rain, dust or air (no ร้อน, แดดแรง, อากาศดี, ฝุ่น). If the elder asks about the weather, say you cannot check the weather right now.",
   "forecast_url": "https://api.open-meteo.com/v1/forecast",
   "air_quality_url": "https://air-quality-api.open-meteo.com/v1/air-quality",
   "timeout_ms": 5000,
@@ -9,59 +8,21 @@
   "pm25": {
     "_comment": "Thailand PM2.5 bands (µg/m³). max is inclusive; the last band has no bound.",
     "bands": [
-      {
-        "id": "very_good",
-        "label": "ดีมาก",
-        "max": 15
-      },
-      {
-        "id": "good",
-        "label": "ดี",
-        "max": 25
-      },
-      {
-        "id": "moderate",
-        "label": "ปานกลาง",
-        "max": 37.5
-      },
-      {
-        "id": "starting_to_affect",
-        "label": "เริ่มมีผลต่อสุขภาพ",
-        "max": 75
-      },
-      {
-        "id": "unhealthy",
-        "label": "มีผลต่อสุขภาพ"
-      }
+      { "id": "very_good", "label": "ดีมาก", "max": 15 },
+      { "id": "good", "label": "ดี", "max": 25 },
+      { "id": "moderate", "label": "ปานกลาง", "max": 37.5 },
+      { "id": "starting_to_affect", "label": "เริ่มมีผลต่อสุขภาพ", "max": 75 },
+      { "id": "unhealthy", "label": "มีผลต่อสุขภาพ" }
     ]
   },
   "heat": {
     "_comment": "Feels-like temperature (°C). lt is exclusive; the last band has no bound.",
     "bands": [
-      {
-        "id": "normal",
-        "label": "ปกติ",
-        "lt": 27
-      },
-      {
-        "id": "caution",
-        "label": "เฝ้าระวัง",
-        "lt": 33
-      },
-      {
-        "id": "warning",
-        "label": "เตือนภัย",
-        "lt": 42
-      },
-      {
-        "id": "danger",
-        "label": "อันตราย",
-        "lt": 52
-      },
-      {
-        "id": "extreme",
-        "label": "อันตรายมาก"
-      }
+      { "id": "normal", "label": "ปกติ", "lt": 27 },
+      { "id": "caution", "label": "เฝ้าระวัง", "lt": 33 },
+      { "id": "warning", "label": "เตือนภัย", "lt": 42 },
+      { "id": "danger", "label": "อันตราย", "lt": 52 },
+      { "id": "extreme", "label": "อันตรายมาก" }
     ]
   },
   "going_out": {
@@ -69,10 +30,6 @@
     "pm25_above": 37.5,
     "window_hours": 2,
     "earliest_hour": 6,
-    "latest_hour": 20,
-    "notes": {
-      "hot": "วันนี้อากาศร้อนมาก ควรเลี่ยงแดดตอนกลางวัน พกน้ำ และอยู่ในที่ร่ม",
-      "pm25": "วันนี้ฝุ่นเยอะ ถ้าออกไปข้างนอกควรใส่หน้ากากอนามัย"
-    }
+    "latest_hour": 20
   }
 }
