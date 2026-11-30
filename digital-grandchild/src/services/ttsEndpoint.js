@@ -36,7 +36,7 @@ export function createTtsEndpoint({ url = process.env.HF_TTS_ENDPOINT_URL, token
     },
     /** คืน { wav: Buffer, sampleRate, seconds } หรือ null ถ้ายังไม่พร้อม หมดเวลา หรือ error */
     // ส่งเสียงต้นแบบได้สองแบบ: refAudioUrl (signed URL) หรือ refAudio (Buffer ของไฟล์ wav)
-    async synthesize({ text, refAudioUrl, refAudio, refText, voiceId, nfeStep = 32, speed = 1 }) {
+    async synthesize({ text, refAudioUrl, refAudio, refText, voiceId, nfeStep = 16, speed = 1 }) {
       if (!ready || !text || !(refAudioUrl || refAudio) || !refText) return null;
       try {
         const ref = refAudio ? { ref_audio_base64: Buffer.from(refAudio).toString('base64') } : { ref_audio_url: refAudioUrl };
