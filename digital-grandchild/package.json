@@ -15,6 +15,7 @@
     "eval": "node --env-file-if-exists=.env evals/run.js"
   },
   "dependencies": {
+    "amqplib": "^2.4.3",
     "express": "^5.1.0",
     "pg": "^8.23.1"
   }
