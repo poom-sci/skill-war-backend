@@ -17,7 +17,15 @@ cp .env.example .env      # ใส่ LLM_PROVIDER, LLM_API_KEY, LLM_MODEL
 npm run check-config      # ตรวจ config ทั้งหมดโดยไม่เปิด server
 npm start                 # http://localhost:3000
 npm test                  # unit + API tests (ใช้ LLM ปลอมเฉพาะในเทสต์)
+npm run eval              # test case กับ LLM จริง (evals/cases.json) ผลอยู่ที่ evals/results/latest.json
+npm run eval -- --list    # ดูรายการ test case ทั้งหมด
+npm run eval -- --only L06,F03   # รันเฉพาะบางข้อ
 ```
+
+### Test case (evals)
+`evals/cases.json` มี 45 เคส แบ่งเป็นกลุ่ม: `emergency` (กฎฉุกเฉิน), `elder_llm` (ยายพูด), `family_llm` (หลานพิมพ์), `input` (ข้อมูลผิด), `resilience` (เน็ต/LLM ล่ม)
+แต่ละเคสระบุ input, สภาพอากาศ (`live` ข้อมูลจริง / `hot` / `cool` / `down`) และสิ่งที่ต้องเห็น เช่น ระดับความเสี่ยง, topics, คำที่ต้องมีหรือห้ามมี
+`must` = ต้องผ่านก่อนเดโม, `should` = เป้าคุณภาพ ทุกคำตอบจาก LLM ยังถูกตรวจว่าไม่มีภาษาอังกฤษ ตัวเลข หรืออีโมจิในสิ่งที่ยายจะได้ยิน
 
 ต้องใช้ Node 22 ขึ้นไป ถ้ายังไม่ตั้งค่า LLM server ยังเปิดได้ แต่ยายจะได้ยินข้อความ fallback
 

@@ -9,7 +9,8 @@
     "start": "node --env-file-if-exists=.env src/server.js",
     "dev": "node --watch --env-file-if-exists=.env src/server.js",
     "check-config": "node --env-file-if-exists=.env src/checkConfig.js",
-    "test": "node --test"
+    "test": "node --test",
+    "eval": "node --env-file-if-exists=.env evals/run.js"
   },
   "dependencies": {
     "express": "^5.1.0"

@@ -31,6 +31,10 @@ export function createStore(config) {
       return t;
     },
     recentTurns: (id, n) => get(id).turns.slice(-n),
+    updateProfile(id, changes) {
+      Object.assign(get(id).profile, changes);
+      return get(id).profile;
+    },
     turnsSince: (id, since, kind) => get(id).turns.filter((t) => t.seq > since && (!kind || t.kind === kind)),
     latestSeq: () => seq,
     setMedications(id, list) {

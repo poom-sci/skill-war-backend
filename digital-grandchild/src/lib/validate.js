@@ -12,7 +12,11 @@ function check(schema, value, path, errors) {
   if (t === 'string') {
     if (schema.minLength != null && value.trim().length < schema.minLength) errors.push(`${path}: too short`);
     if (schema.maxLength != null && value.length > schema.maxLength) errors.push(`${path}: longer than ${schema.maxLength} chars`);
-    if (schema.pattern && !new RegExp(schema.pattern).test(value)) errors.push(`${path}: bad format`);
+    if (schema.pattern && !new RegExp(schema.pattern, 'u').test(value)) errors.push(`${path}: ${schema.pattern_message || 'bad format'}`);
+    // not_patterns: [{ pattern, message }] — text that must NOT appear (the message is sent back to the LLM on retry)
+    for (const np of schema.not_patterns || []) {
+      if (new RegExp(np.pattern, 'u').test(value)) errors.push(`${path}: ${np.message}`);
+    }
   }
   if (t === 'array') {
     if (schema.maxItems != null && value.length > schema.maxItems) errors.push(`${path}: more than ${schema.maxItems} items`);

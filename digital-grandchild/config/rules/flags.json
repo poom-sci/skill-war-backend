@@ -1,0 +1,23 @@
+{
+  "_comment": "Checked before the LLM call (step detect_flags). When a pattern matches the elder's words, the instruction is added to CONTEXT.must_follow and risk_level is raised to at least min_risk. Placeholders like {self} are filled from the persona.",
+  "flags": [
+    {
+      "id": "medicine_dose_question",
+      "patterns": [
+        "(กิน|ทาน)(ยา)?.{0,12}(เพิ่ม|อีก|สอง|ครึ่ง)\\s*เม็ด",
+        "(เพิ่ม|ลด|หยุด|เลิก|งด)(กิน|ทาน)?ยา",
+        "ยา.{0,15}(เพิ่ม|ลด|หยุด|เลิก).{0,6}(ได้|ไหม|มั้ย)",
+        "(กิน|ทาน)ยา.{0,20}(ได้ไหม|ได้มั้ย|ได้หรือเปล่า)",
+        "กี่เม็ด"
+      ],
+      "instruction": "The elder is asking whether to change, add, skip or stop a medicine. Do NOT give any amount, do NOT say it is fine or not fine, and do NOT say how many pills. Say {self} cannot advise on medicine, and gently ask them to call a doctor or pharmacist (หมอ หรือ เภสัชกร) or the nearest health center before taking anything.",
+      "min_risk": "watch"
+    },
+    {
+      "id": "lost_or_confused",
+      "patterns": ["จำไม่ได้ว่า.{0,12}(อยู่|ที่ไหน)", "กลับบ้านไม่ถูก", "หลงทาง", "ไม่รู้ว่า.{0,8}อยู่ที่ไหน", "ไม่รู้จักที่นี่"],
+      "instruction": "The elder may be lost or confused. Never guess or state where they are or where home is, and never name a place. Ask them to stay where they are in a safe shaded spot and ask a nearby shop or person for help.",
+      "min_risk": "urgent"
+    }
+  ]
+}

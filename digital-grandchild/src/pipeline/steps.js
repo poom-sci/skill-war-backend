@@ -4,10 +4,11 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { ROOT } from '../config.js';
 import { toThaiSpeech } from '../lib/thaiNumbers.js';
+import { personaVars } from '../lib/persona.js';
 import { extractJson, fill, fillDeep, UserError, zonedNow } from '../lib/util.js';
 import { pick, validate } from '../lib/validate.js';
 
-const vars = (ctx) => ({ call_name: ctx.elder.profile.call_name, name: ctx.elder.profile.name, text: ctx.text ?? '' });
+const vars = (ctx) => personaVars(ctx.config, ctx.elder.profile, { text: ctx.text ?? '' });
 const emergencyCache = new WeakMap();
 
 export function emergencyMatch(rules, text) {
@@ -21,6 +22,16 @@ export function emergencyMatch(rules, text) {
   const cleaned = exclude.reduce((s, re) => s.replace(re, ' '), text);
   const hit = patterns.find((re) => re.test(cleaned));
   return hit ? hit.source : null;
+}
+
+const RISK_ORDER = ['normal', 'watch', 'urgent'];
+const maxRisk = (a, b) => (RISK_ORDER.indexOf(b) > RISK_ORDER.indexOf(a) ? b : a);
+const flagCache = new WeakMap();
+
+export function matchFlags(rules, text) {
+  if (!rules?.flags) return [];
+  if (!flagCache.has(rules)) flagCache.set(rules, rules.flags.map((f) => ({ ...f, res: f.patterns.map((p) => new RegExp(p, 'u')) })));
+  return flagCache.get(rules).filter((f) => f.res.some((re) => re.test(text)));
 }
 
 export const steps = {
@@ -49,9 +60,19 @@ export const steps = {
     ctx.context = await context.build(ctx.elderId);
   },
 
+  detect_flags(ctx, _spec, { config, log }) {
+    const hits = matchFlags(config.rules.flags, ctx.text);
+    if (!hits.length) return;
+    const v = vars(ctx);
+    ctx.context.must_follow = [...(ctx.context.must_follow || []), ...hits.map((f) => fill(f.instruction, v))];
+    ctx.meta.flags = hits.map((f) => f.id);
+    ctx.minRisk = hits.reduce((r, f) => maxRisk(r, f.min_risk), null);
+    log.info('flags detected', { elder_id: ctx.elderId, flags: ctx.meta.flags });
+  },
+
   async llm_json(ctx, spec, { config, llm, log }) {
     const schema = config.schemas[spec.schema];
-    const system = await readFile(resolve(ROOT, spec.prompt), 'utf8');
+    const system = fill(await readFile(resolve(ROOT, spec.prompt), 'utf8'), vars(ctx));
     const user = `CONTEXT:\n${JSON.stringify(ctx.context)}\n\n${spec.input_label}:\n${ctx.text}`;
     let lastError = null;
     for (let attempt = 0; attempt <= (spec.retries ?? 0); attempt++) {
@@ -69,6 +90,7 @@ export const steps = {
         const errors = validate(schema, obj);
         if (!errors.length) {
           ctx.result = pick(schema, obj);
+          if (ctx.minRisk && ctx.result.risk_level) ctx.result.risk_level = maxRisk(ctx.result.risk_level, ctx.minRisk);
           ctx.source = 'llm';
           ctx.meta.llm_attempts = attempt + 1;
           return;

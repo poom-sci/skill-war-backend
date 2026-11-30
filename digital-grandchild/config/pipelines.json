@@ -3,6 +3,7 @@
     { "step": "preprocess", "max_chars": "transcript_max_chars", "on_empty": "reask" },
     { "step": "emergency_check" },
     { "step": "build_context" },
+    { "step": "detect_flags" },
     {
       "step": "llm_json",
       "prompt": "prompts/elder_system.md",
