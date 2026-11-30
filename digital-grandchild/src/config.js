@@ -16,10 +16,19 @@ export function loadConfig(env = process.env) {
   cfg.schemas = readDir('config/schemas');
   cfg.server.port = Number(env.PORT) || cfg.server.port;
   cfg.log.level = env.LOG_LEVEL || cfg.log.level;
+  cfg.database = { url: env.DATABASE_URL || null };
+  cfg.stt = {
+    provider: env.STT_PROVIDER || null,
+    apiKey: env.STT_API_KEY || null,
+    model: env.STT_MODEL || null,
+    baseUrl: env.STT_BASE_URL || null,
+    timeout_ms: 20000,
+  };
   cfg.llm = {
     ...cfg.llm,
     provider: env.LLM_PROVIDER || null,
     apiKey: env.LLM_API_KEY || null,
+    reasoningEffort: env.LLM_REASONING_EFFORT || null,
     model: env.LLM_MODEL || null,
     baseUrl: env.LLM_BASE_URL || null,
   };

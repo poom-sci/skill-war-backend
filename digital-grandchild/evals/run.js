@@ -110,14 +110,17 @@ async function runCase(c) {
   const counter = { llm: 0 };
   const env = c.env || 'live';
   const cfg = structuredClone(config);
+  cfg.database = { url: null }; // always the in-memory store: evals must never write to the real database
   if (c.family_channel !== undefined) cfg.features.family_channel = c.family_channel;
   if (c.persona_context !== undefined) cfg.persona.context.enabled = c.persona_context;
   const { app } = createApp({ config: cfg, log: silent, fetchImpl: makeFetch(env, counter) });
   const server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   const base = `http://127.0.0.1:${server.address().port}`;
+  // every case gets a fresh anonymous user (and household)
+  const session = await (await fetch(`${base}/api/session`, { method: 'POST' })).json();
   const call = async (method, path, body) => {
-    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json' }, body });
+    const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-user-token': session.token }, body });
     return { status: r.status, body: await r.json().catch(() => null) };
   };
   const started = performance.now();

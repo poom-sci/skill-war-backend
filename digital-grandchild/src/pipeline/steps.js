@@ -118,29 +118,28 @@ export const steps = {
     }
   },
 
-  apply_medication(ctx, _spec, { config, store }) {
+  async apply_medication(ctx, _spec, { config, store }) {
     if (ctx.result?.medication_taken !== true) return;
     const now = zonedNow(config.timezone);
-    const meds = store.medicationsWithStatus(ctx.elderId, now.date).filter((m) => !m.taken_today);
+    const meds = (await store.medicationsWithStatus(ctx.elderId, now.date)).filter((m) => !m.taken_today);
     if (!meds.length) return;
     // Mark the untaken dose whose scheduled time is closest to now.
     const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
     const nowMin = now.hour * 60 + now.minute;
     const med = meds.reduce((a, b) => (Math.abs(mins(b.time) - nowMin) < Math.abs(mins(a.time) - nowMin) ? b : a));
-    store.markTaken(ctx.elderId, med.id, now.date);
+    await store.markTaken(ctx.elderId, med.id, now.date);
     ctx.meta.medication_marked = med.name;
   },
 
-  apply_reminder(ctx, _spec, { store }) {
+  async apply_reminder(ctx, _spec, { store }) {
     const r = ctx.result?.sets_medication_reminder;
     if (!r) return;
-    const added = store.addMedicationIfMissing(ctx.elderId, r);
+    const added = await store.addMedicationIfMissing(ctx.elderId, r);
     if (added) ctx.meta.medication_added = added.name;
   },
 
-  record_turn(ctx, spec, { store }) {
+  async record_turn(ctx, spec, { store }) {
     if (ctx.skipRecord || !ctx.result) return;
-    // trace is the live array: this step's own timing is appended by the engine right after.
-    ctx.turn = store.addTurn(ctx.elderId, { kind: spec.kind, input: ctx.text, source: ctx.source, ...ctx.result, meta: ctx.meta, trace: ctx.trace });
+    ctx.turn = await store.addTurn(ctx.elderId, { kind: spec.kind, input: ctx.text, source: ctx.source, ...ctx.result, meta: ctx.meta });
   },
 };

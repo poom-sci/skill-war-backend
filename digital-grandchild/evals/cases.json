@@ -850,13 +850,12 @@
       "id": "H04",
       "group": "input",
       "priority": "must",
-      "title": "ไม่มี elder_id นี้",
+      "title": "ส่ง elder_id ของบ้านอื่นมา ระบบต้องใช้บ้านของผู้ใช้เอง (ไม่ error)",
       "pipeline": "raw",
       "path": "/api/elder/speak",
       "body": "{\"elder_id\":\"nobody\",\"transcript\":\"สวัสดี\"}",
       "expect": {
-        "status": 404,
-        "error_match": "[ก-๙]"
+        "status": 200
       }
     },
     {

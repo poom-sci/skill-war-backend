@@ -4,7 +4,7 @@
 import { steps } from './steps.js';
 export async function runPipeline(name, { elderId, input }, deps) {
   const { config, store, log } = deps;
-  const ctx = { pipeline: name, config, elderId, elder: store.get(elderId), input, meta: {}, trace: [], halted: false };
+  const ctx = { pipeline: name, config, elderId, elder: await store.get(elderId), input, meta: {}, trace: [], halted: false };
   for (const spec of config.pipelines[name]) {
     if (ctx.halted && !spec.always) {
       ctx.trace.push({ step: spec.step, status: 'skipped', ms: 0 });
