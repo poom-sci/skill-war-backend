@@ -42,6 +42,14 @@ create table if not exists turns (
   data jsonb not null
 );
 create index if not exists turns_household_seq_idx on turns(household_id, seq);
+create table if not exists tts_cache (
+  key text primary key,
+  household_id uuid not null references households(id) on delete cascade,
+  wav bytea not null,
+  seconds real not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists tts_cache_household_idx on tts_cache(household_id, created_at desc);
 create table if not exists voice_profiles (
   household_id uuid primary key references households(id) on delete cascade,
   id uuid not null,
@@ -243,8 +251,22 @@ export function createPgStore(config, { connectionString, log }) {
       );
     },
     async deleteVoiceProfile(id) {
+      await pool.query('delete from tts_cache where household_id = $1', [id]); // audio derived from the voice goes with it
       const r = await pool.query('delete from voice_profiles where household_id = $1', [id]);
       return r.rowCount > 0;
+    },
+    // --- synthesized audio cache: key = sha256(voiceId + text); repeated sentences skip the queue entirely ---
+    async getTtsCache(key) {
+      const r = await one('select wav, seconds from tts_cache where key = $1', [key]);
+      return r && { wav: r.wav, seconds: r.seconds };
+    },
+    async putTtsCache(key, householdId, wav, seconds, keep = 300) {
+      await pool.query('insert into tts_cache (key, household_id, wav, seconds) values ($1,$2,$3,$4) on conflict (key) do nothing', [key, householdId, wav, seconds]);
+      await pool.query(
+        `delete from tts_cache where household_id = $1 and key in
+           (select key from tts_cache where household_id = $1 order by created_at desc offset $2)`,
+        [householdId, keep],
+      );
     },
     async close() {
       await pool.end();

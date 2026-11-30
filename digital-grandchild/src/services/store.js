@@ -8,6 +8,7 @@ export function createStore(config) {
   const byCode = new Map();
   const users = new Map(); // tokenHash -> { id, name, householdId }
   const voices = new Map(); // householdId -> profile
+  const ttsCache = new Map(); // key -> { householdId, wav, seconds } (insertion order = LRU order)
   let nextId = 1;
   const normalizeMeds = (list) => list.map((m) => ({ id: m.id || newMedId(), name: m.name, time: m.time, note: m.note || '' }));
 
@@ -105,7 +106,20 @@ export function createStore(config) {
       voices.set(id, { ...p, consent_at: new Date().toISOString(), created_at: new Date().toISOString() });
     },
     async deleteVoiceProfile(id) {
+      for (const [k, v] of ttsCache) if (v.householdId === id) ttsCache.delete(k);
       return voices.delete(id);
+    },
+    async getTtsCache(key) {
+      const v = ttsCache.get(key);
+      if (!v) return null;
+      ttsCache.delete(key);
+      ttsCache.set(key, v); // refresh LRU position
+      return { wav: v.wav, seconds: v.seconds };
+    },
+    async putTtsCache(key, householdId, wav, seconds, keep = 300) {
+      if (!ttsCache.has(key)) ttsCache.set(key, { householdId, wav, seconds });
+      const mine = [...ttsCache].filter(([, v]) => v.householdId === householdId);
+      for (const [k] of mine.slice(0, Math.max(0, mine.length - keep))) ttsCache.delete(k);
     },
     async close() {},
   };
